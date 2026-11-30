@@ -4,9 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../features/auth/domain/usecases/get_valid_access_token.dart';
 import '../../../../injection_container.dart';
@@ -62,6 +64,18 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage>
   bool _handledFailure = false;
   bool _launchedExternalWallet = false;
   bool _verifyInFlight = false;
+
+  /// Zoho reported / redirected as paid — Zoho's own page is hidden and the app
+  /// confirms with the server before showing the app success screen.
+  bool _confirming = false;
+
+  /// Confirmation took long; show "don't pay again" help instead of a spinner.
+  bool _confirmStalled = false;
+  bool _confirmLoopRunning = false;
+
+  /// User pressed close / back — one last status check before leaving.
+  bool _closing = false;
+  bool _callbackPinged = false;
   Timer? _loadTimeout;
   Timer? _statusPollTimer;
   String? _accessToken;
@@ -96,10 +110,11 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage>
   Future<void> _onReturnedFromWallet() async {
     if (_handledSuccess || _handledFailure || !mounted) return;
 
-    // Client-side Zoho success chrome is only a hint to verify — never navigate.
+    // Zoho's "payment successful" page is only a hint: hide it right away and
+    // confirm with the server before showing the app success screen.
     if (await _pageShowsZohoSuccess()) {
-      await _verifyThenNavigate(forceVerify: true);
-      if (_handledSuccess || _handledFailure) return;
+      _beginConfirming();
+      return;
     }
 
     for (var i = 0; i < 5; i++) {
@@ -110,20 +125,38 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage>
     }
   }
 
-  Future<void> _prepareTokenAndPoll() async {
+  Future<String?> _ensureToken() async {
+    final existing = _accessToken;
+    if (existing != null) return existing;
     final tokenResult = await sl<GetValidAccessToken>().call();
-    if (!mounted) return;
-    tokenResult.fold((_) {}, (token) {
+    return tokenResult.fold((_) => null, (token) {
       _accessToken = token;
-      _startStatusPoll();
+      return token;
     });
+  }
+
+  Future<void> _prepareTokenAndPoll() async {
+    final token = await _ensureToken();
+    if (!mounted || token == null) return;
+    _startStatusPoll();
   }
 
   void _startStatusPoll({Duration every = const Duration(seconds: 3)}) {
     _statusPollTimer?.cancel();
     _statusPollTimer = Timer.periodic(every, (_) {
-      unawaited(_verifyThenNavigate());
+      unawaited(_onPollTick());
     });
+  }
+
+  Future<void> _onPollTick() async {
+    if (_handledSuccess || _handledFailure || !mounted) return;
+    // Zoho's single-page checkout can flip to "Payment successful" without any
+    // navigation event — catch it here so its message never stays on screen.
+    if (!_confirming && await _pageShowsZohoSuccess()) {
+      _beginConfirming();
+      return;
+    }
+    await _verifyThenNavigate();
   }
 
   /// Navigates to success only when the backend confirms payment.
@@ -131,12 +164,12 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage>
     if (_handledSuccess || _handledFailure || !mounted || _verifyInFlight) {
       return;
     }
-    final token = _accessToken;
-    if (token == null) return;
-
     _verifyInFlight = true;
     try {
-      var result = forceVerify
+      final token = await _ensureToken();
+      if (token == null || !mounted) return;
+
+      final result = forceVerify
           ? await sl<VerifyPayment>()(
               accessToken: token,
               orderId: widget.orderId,
@@ -146,16 +179,6 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage>
               orderId: widget.orderId,
               refreshFromZoho: true,
             );
-
-      if (!result.verified &&
-          !result.payment.isSuccess &&
-          !result.payment.isFailed) {
-        result = await sl<RefreshPaymentStatus>()(
-          accessToken: token,
-          orderId: widget.orderId,
-          refreshFromZoho: true,
-        );
-      }
 
       if (!mounted || _handledSuccess || _handledFailure) return;
       if (result.verified || result.payment.isSuccess) {
@@ -168,6 +191,69 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage>
     } finally {
       _verifyInFlight = false;
     }
+  }
+
+  /// Zoho says (or redirected as if) the payment went through. Replace Zoho's
+  /// own success page with an in-app "confirming" view, make sure the server
+  /// records the payment, then open the app success screen.
+  void _beginConfirming({String? callbackUrl}) {
+    if (_handledSuccess || _handledFailure || !mounted) return;
+    if (callbackUrl != null) unawaited(_pingReturnUrl(callbackUrl));
+    if (!_confirming || _confirmStalled) {
+      setState(() {
+        _confirming = true;
+        _confirmStalled = false;
+      });
+    }
+    unawaited(_confirmLoop());
+  }
+
+  /// Zoho's return URL is intercepted (so its web page never shows). Call it in
+  /// the background so the server also records the payment from the redirect.
+  Future<void> _pingReturnUrl(String url) async {
+    if (_callbackPinged) return;
+    if (!url.startsWith(ApiEndpoints.paymentCallback)) return;
+    _callbackPinged = true;
+    try {
+      await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      // Best effort — verify below still confirms with Zoho.
+    }
+  }
+
+  Future<void> _confirmLoop() async {
+    if (_confirmLoopRunning) return;
+    _confirmLoopRunning = true;
+    try {
+      const delays = <int>[
+        0, 800, 1200, 1500, 2000, 2000, 3000, 3000, 4000, 4000, 5000, 5000,
+        6000, 6000, 8000,
+      ];
+      for (final ms in delays) {
+        if (ms > 0) await Future<void>.delayed(Duration(milliseconds: ms));
+        if (!mounted || _handledSuccess || _handledFailure) return;
+        await _verifyThenNavigate(forceVerify: true);
+        if (!mounted || _handledSuccess || _handledFailure) return;
+      }
+      if (mounted && !_handledSuccess && !_handledFailure) {
+        setState(() => _confirmStalled = true);
+      }
+    } finally {
+      _confirmLoopRunning = false;
+    }
+  }
+
+  /// Close / back: check the real payment status once more so a paid order is
+  /// never left behind (which would ask the user to pay again).
+  Future<void> _requestClose() async {
+    if (_handledSuccess || _handledFailure || _closing || !mounted) return;
+    setState(() => _closing = true);
+    await _verifyThenNavigate(forceVerify: true);
+    if (!mounted || _handledSuccess || _handledFailure) return;
+    setState(() => _closing = false);
+    _moveToCart();
   }
 
   void _startLoadTimeout() {
@@ -217,9 +303,7 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage>
           onUrlChange: (change) {
             final url = change.url;
             if (url == null) return;
-            if (_isVerifyTriggerUrl(url)) {
-              unawaited(_verifyThenNavigate(forceVerify: true));
-            }
+            _onUrlHint(url);
           },
           onWebResourceError: (error) {
             if (_pageLoaded || _handledSuccess || _handledFailure) return;
@@ -234,7 +318,7 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage>
             final url = request.url;
             if (_isVerifyTriggerUrl(url)) {
               // gmp:// and Zoho return URLs only trigger verify — never trust alone.
-              unawaited(_verifyThenNavigate(forceVerify: true));
+              _onUrlHint(url);
               return NavigationDecision.prevent;
             }
             if (PaymentExternalLauncher.shouldLaunchExternally(url)) {
@@ -256,9 +340,44 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage>
   Future<void> _onWebPageFinished(String url) async {
     if (_handledSuccess || _handledFailure || !mounted) return;
 
-    if (_isVerifyTriggerUrl(url) || await _pageShowsZohoSuccess()) {
-      await _verifyThenNavigate(forceVerify: true);
+    if (_isVerifyTriggerUrl(url)) {
+      _onUrlHint(url);
+    } else if (await _pageShowsZohoSuccess()) {
+      _beginConfirming();
     }
+  }
+
+  /// A URL that hints the payment finished. Return/callback URLs hide Zoho's
+  /// page behind the in-app confirming view; other hints just trigger a verify.
+  void _onUrlHint(String url) {
+    if (_handledSuccess || _handledFailure) return;
+    if (!_isVerifyTriggerUrl(url)) return;
+    if (_isReturnUrl(url)) {
+      if (_returnUrlLooksFailed(url)) {
+        unawaited(_pingReturnUrl(url));
+        unawaited(_verifyThenNavigate(forceVerify: true));
+      } else {
+        _beginConfirming(callbackUrl: url);
+      }
+      return;
+    }
+    unawaited(_verifyThenNavigate(forceVerify: true));
+  }
+
+  bool _isReturnUrl(String url) {
+    final lower = url.toLowerCase();
+    return lower.startsWith('gmp://payment/') ||
+        lower.contains('payment/callback');
+  }
+
+  bool _returnUrlLooksFailed(String url) {
+    final uri = Uri.tryParse(url);
+    final status = (uri?.queryParameters['status'] ??
+            uri?.queryParameters['payment_status'] ??
+            '')
+        .toLowerCase();
+    return const {'failed', 'failure', 'declined', 'cancelled', 'canceled'}
+        .contains(status);
   }
 
   Future<bool> _pageShowsZohoSuccess() async {
@@ -420,25 +539,38 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage>
 
   @override
   Widget build(BuildContext context) {
-    return PaymentPageShell(
-      title: 'Secure checkout',
-      subtitle: 'Pay with UPI (GPay, PhonePe, Paytm), card or net banking.',
-      actions: [
-        IconButton(
-          tooltip: 'Close',
-          onPressed: _moveToCart,
-          icon: const Icon(Icons.close_rounded, color: PaymentPageTheme.titleColor),
-        ),
-      ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _CheckoutSummaryBar(
-            orderId: widget.orderId,
-            amount: widget.amount,
+    return PopScope(
+      // Back arrow / system back: confirm the real payment status first so a
+      // paid order is never left behind and charged twice.
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_requestClose());
+      },
+      child: PaymentPageShell(
+        title: 'Secure checkout',
+        subtitle: _confirming
+            ? 'Confirming your payment…'
+            : 'Pay with UPI (GPay, PhonePe, Paytm), card or net banking.',
+        actions: [
+          IconButton(
+            tooltip: 'Close',
+            onPressed: _requestClose,
+            icon: const Icon(
+              Icons.close_rounded,
+              color: PaymentPageTheme.titleColor,
+            ),
           ),
-          Expanded(child: _checkoutBody()),
         ],
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _CheckoutSummaryBar(
+              orderId: widget.orderId,
+              amount: widget.amount,
+            ),
+            Expanded(child: _checkoutBody()),
+          ],
+        ),
       ),
     );
   }
@@ -471,12 +603,117 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage>
             )
           : ClipRRect(
               borderRadius: BorderRadius.circular(14),
-              child: _webController == null || !_pageLoaded
-                  ? const PaymentLoader(
-                      message: 'Loading Zoho secure checkout…',
-                    )
-                  : WebViewWidget(controller: _webController!),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _webController == null || !_pageLoaded
+                      ? const PaymentLoader(
+                          message: 'Loading Zoho secure checkout…',
+                        )
+                      : WebViewWidget(controller: _webController!),
+                  // Covers Zoho's own "payment successful" page: the app shows
+                  // its own success screen once the server confirms.
+                  if (_confirming || _closing)
+                    Positioned.fill(
+                      child: _ConfirmingPaymentView(
+                        stalled: _confirmStalled && !_closing,
+                        message: _closing
+                            ? 'Checking your payment status…'
+                            : null,
+                        onCheckAgain: () => _beginConfirming(),
+                        onBack: _moveToCart,
+                      ),
+                    ),
+                ],
+              ),
             );
+  }
+}
+
+/// Shown instead of Zoho's success page while the server confirms the payment.
+class _ConfirmingPaymentView extends StatelessWidget {
+  const _ConfirmingPaymentView({
+    required this.stalled,
+    required this.onCheckAgain,
+    required this.onBack,
+    this.message,
+  });
+
+  final bool stalled;
+  final String? message;
+  final VoidCallback onCheckAgain;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = stalled
+        ? 'Still confirming your payment'
+        : (message ?? 'Confirming your payment…');
+    final body = stalled
+        ? 'This is taking longer than usual. If money was deducted, please '
+            'don\'t pay again — your order will update automatically in a '
+            'moment.'
+        : 'Please wait a moment. Don\'t close the app or pay again.';
+
+    return Container(
+      color: Colors.white,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!stalled)
+            const SizedBox(
+              width: 44,
+              height: 44,
+              child: CircularProgressIndicator(
+                strokeWidth: 3.5,
+                color: PaymentPageTheme.loaderColor,
+              ),
+            )
+          else
+            const Icon(
+              Icons.hourglass_top_rounded,
+              size: 44,
+              color: PaymentPageTheme.accentColor,
+            ),
+          const SizedBox(height: 22),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.montserrat(
+              color: PaymentPageTheme.titleColor,
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            body,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.montserrat(
+              color: AppColors.textSecondary,
+              fontSize: 13,
+              height: 1.45,
+            ),
+          ),
+          if (stalled) ...[
+            const SizedBox(height: 22),
+            FilledButton(
+              onPressed: onCheckAgain,
+              style: FilledButton.styleFrom(
+                backgroundColor: PaymentPageTheme.accentColor,
+              ),
+              child: const Text('Check again'),
+            ),
+            TextButton(
+              onPressed: onBack,
+              child: const Text('Back to cart'),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 
