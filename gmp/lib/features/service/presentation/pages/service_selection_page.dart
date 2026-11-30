@@ -11,6 +11,7 @@ import 'package:gmp/core/widgets/app_feedback_alert.dart';
 import 'package:gmp/core/widgets/app_skeleton.dart';
 import 'package:gmp/core/widgets/article_rack_shoe_image.dart';
 import 'package:gmp/core/widgets/gradient_page_shell.dart';
+import 'package:gmp/features/articles/presentation/widgets/footwear_photo_rules_dialog.dart';
 import 'package:gmp/features/auth/domain/usecases/get_valid_access_token.dart';
 import 'package:gmp/features/home/presentation/pages/select_location_page.dart';
 import 'package:gmp/features/profile/domain/entities/address.dart';
@@ -116,7 +117,7 @@ class _ServiceSelectionPageState extends State<ServiceSelectionPage>
       id: 'hardware_fastener',
       label: 'Hardware & Fastener Repairs',
       description:
-          'Complete hardware and fastener replacement for eyelets, zippers, straps, buckles, velcro, and snaps.',
+          'Complete hardware and fastener replacement for eyelets, zippers, buckles, velcro, and snaps.',
       priceRupees: 236,
     ),
     MaintenancePlanData(
@@ -1009,37 +1010,33 @@ class _ServiceSelectionPageState extends State<ServiceSelectionPage>
         : _mutableImagesForOption(optionId);
     final maxImages = _maxImagesForTarget(optionId: optionId);
     if (target.length >= maxImages) return;
+    List<XFile> picked;
     try {
-      final list = await _picker.pickMultiImage(imageQuality: 85);
-      if (!mounted) return;
-      if (list.isEmpty) {
-        setState(() => _showRepairStep0FieldErrors = true);
-        return;
-      }
-      setState(() {
-        for (final f in list) {
-          if (target.length >= maxImages) break;
-          target.add(f);
-        }
-        if (optionId != null) _ensureOptionSelected(optionId);
-        _showRepairStep0FieldErrors = true;
-      });
+      picked = await _picker.pickMultiImage(imageQuality: 85);
     } catch (_) {
       final single = await _picker.pickImage(
         source: ImageSource.gallery,
         imageQuality: 85,
       );
-      if (!mounted) return;
-      if (single != null && target.length < maxImages) {
-        setState(() {
-          target.add(single);
-          if (optionId != null) _ensureOptionSelected(optionId);
-          _showRepairStep0FieldErrors = true;
-        });
-      } else if (single == null) {
-        setState(() => _showRepairStep0FieldErrors = true);
-      }
+      picked = single == null ? <XFile>[] : <XFile>[single];
     }
+    if (!mounted) return;
+    if (picked.isEmpty) {
+      setState(() => _showRepairStep0FieldErrors = true);
+      return;
+    }
+    final accepted = await filterFootwearImages(context, picked);
+    if (!mounted) return;
+    setState(() {
+      for (final f in accepted) {
+        if (target.length >= maxImages) break;
+        target.add(f);
+      }
+      if (optionId != null && accepted.isNotEmpty) {
+        _ensureOptionSelected(optionId);
+      }
+      _showRepairStep0FieldErrors = true;
+    });
   }
 
   Future<void> _pickVideo() async {
@@ -1069,11 +1066,13 @@ class _ServiceSelectionPageState extends State<ServiceSelectionPage>
     );
     if (!mounted) return;
     if (photo != null) {
+      final accepted = await filterFootwearImages(context, [photo]);
+      if (!mounted) return;
       setState(() {
-        if (target.length < maxImages) {
-          target.add(photo);
+        if (accepted.isNotEmpty && target.length < maxImages) {
+          target.add(accepted.first);
+          if (optionId != null) _ensureOptionSelected(optionId);
         }
-        if (optionId != null) _ensureOptionSelected(optionId);
         _showRepairStep0FieldErrors = true;
       });
     } else {
@@ -5152,7 +5151,7 @@ class _ServiceSelectionPageState extends State<ServiceSelectionPage>
           const SizedBox(height: 10),
           if (_proofImages.isEmpty)
             Text(
-              'Add up to $kMaxProofImages photos of your shoes.',
+              'Add up to $kMaxProofImages footwear photos from the same side angle.',
               style: TextStyle(fontSize: 13, color: AppColors.textTertiary),
             )
           else

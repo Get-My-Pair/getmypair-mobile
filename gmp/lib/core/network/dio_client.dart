@@ -173,7 +173,8 @@ class DioClient {
         // Handle rate limit (429 Too Many Requests)
         if (response.statusCode == 429) {
           throw const ServerException(
-            'Too many requests. Please wait a few minutes before trying again.',
+            'Too many login attempts. Please try again after an hour.',
+            statusCode: 429,
           );
         }
         

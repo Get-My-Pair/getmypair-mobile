@@ -42,11 +42,33 @@ class UserFacingError {
         (raw.contains('timeout') && raw.contains('connection'));
   }
 
-  static String titleFor(Object? error) =>
-      isNetwork(error) ? networkTitle : genericTitle;
+  static const String rateLimitTitle = 'Too many login attempts';
+  static const String rateLimitMessage =
+      'You have tried to log in too many times. Please try again after an hour.';
 
-  static String messageFor(Object? error) =>
-      isNetwork(error) ? networkMessage : genericMessage;
+  /// HTTP 429 from the API. The only limit left is repeated logins (15 per hour).
+  static bool isRateLimit(Object? error) {
+    if (error == null) return false;
+    final raw = _raw(error).toLowerCase();
+    return raw.contains('too many requests') ||
+        raw.contains('too many otp') ||
+        raw.contains('too many login') ||
+        raw.contains('statuscode: 429') ||
+        raw.contains('status code 429') ||
+        RegExp(r'\b429\b').hasMatch(raw);
+  }
+
+  static String titleFor(Object? error) {
+    if (isNetwork(error)) return networkTitle;
+    if (isRateLimit(error)) return rateLimitTitle;
+    return genericTitle;
+  }
+
+  static String messageFor(Object? error) {
+    if (isNetwork(error)) return networkMessage;
+    if (isRateLimit(error)) return rateLimitMessage;
+    return genericMessage;
+  }
 
   /// Prefer this for dialogs / snackbars / inline banners.
   static String sanitize(Object? error) => messageFor(error);

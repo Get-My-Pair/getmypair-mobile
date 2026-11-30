@@ -27,8 +27,8 @@ class FootwearOrientationDetector {
   FootwearOrientationDetector._();
 
   static const String wrongSideMessage =
-      'Please upload a right-side profile of your footwear with the toe '
-      'pointing to the right.';
+      'Use the same angle as the sample: a side view of the footwear with '
+      'the toe pointing to the right.';
 
   /// Alpha cutoff used to separate the shoe silhouette from the background.
   static const int _alphaThreshold = 24;

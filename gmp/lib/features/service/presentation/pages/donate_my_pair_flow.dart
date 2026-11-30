@@ -8,6 +8,7 @@ import 'package:gmp/core/widgets/app_feedback_alert.dart';
 import 'package:gmp/core/widgets/app_skeleton.dart';
 import 'package:gmp/core/widgets/article_rack_shoe_image.dart';
 import 'package:gmp/core/widgets/floating_gradient_bottom_nav.dart';
+import 'package:gmp/features/articles/presentation/widgets/footwear_photo_rules_dialog.dart';
 import 'package:gmp/features/auth/domain/usecases/get_valid_access_token.dart';
 import 'package:gmp/features/home/presentation/pages/select_location_page.dart';
 import 'package:gmp/features/profile/domain/entities/address.dart';
@@ -186,31 +187,29 @@ class _DonateMyPairDetailsPageState extends State<DonateMyPairDetailsPage> {
 
   Future<void> _pickImages() async {
     if (_proofImages.length >= _kMaxDonatePhotos) return;
+    List<XFile> picked;
     try {
-      final list = await _picker.pickMultiImage(imageQuality: 85);
-      if (!mounted) return;
-      if (list.isEmpty) {
-        setState(() => _showDonateDetailsFieldErrors = true);
-        return;
-      }
-      setState(() {
-        for (final f in list) {
-          if (_proofImages.length >= _kMaxDonatePhotos) break;
-          _proofImages.add(f);
-        }
-      });
+      picked = await _picker.pickMultiImage(imageQuality: 85);
     } catch (_) {
       final single = await _picker.pickImage(
         source: ImageSource.gallery,
         imageQuality: 85,
       );
-      if (!mounted) return;
-      if (single != null && _proofImages.length < _kMaxDonatePhotos) {
-        setState(() => _proofImages.add(single));
-      } else if (single == null) {
-        setState(() => _showDonateDetailsFieldErrors = true);
-      }
+      picked = single == null ? <XFile>[] : <XFile>[single];
     }
+    if (!mounted) return;
+    if (picked.isEmpty) {
+      setState(() => _showDonateDetailsFieldErrors = true);
+      return;
+    }
+    final accepted = await filterFootwearImages(context, picked);
+    if (!mounted) return;
+    setState(() {
+      for (final f in accepted) {
+        if (_proofImages.length >= _kMaxDonatePhotos) break;
+        _proofImages.add(f);
+      }
+    });
   }
 
   Future<void> _takePicture() async {
@@ -221,7 +220,9 @@ class _DonateMyPairDetailsPageState extends State<DonateMyPairDetailsPage> {
     );
     if (!mounted) return;
     if (photo != null && _proofImages.length < _kMaxDonatePhotos) {
-      setState(() => _proofImages.add(photo));
+      final accepted = await filterFootwearImages(context, [photo]);
+      if (!mounted || accepted.isEmpty) return;
+      setState(() => _proofImages.add(accepted.first));
     } else if (photo == null) {
       setState(() => _showDonateDetailsFieldErrors = true);
     }

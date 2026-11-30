@@ -164,7 +164,6 @@ class FootwearImageValidator {
     'skate shoes',
     'crocs',
     'croc',
-    'rubber',
     'rubber shoe',
     'rubber shoes',
     'rubber boot',
@@ -258,7 +257,8 @@ class FootwearImageValidator {
 
   /// Shown when the image is not accepted as footwear (no ML label in copy).
   static const String rejectionMessage =
-      'Not a footwear image. Please upload your footwear image.';
+      'Only footwear photos are accepted. Show the whole shoe from the side, '
+      'toe pointing right, like the sample. Every type of footwear is supported.';
 
   static String buildRejectedMessage({
     String? detectedItem,
@@ -301,24 +301,19 @@ class FootwearImageValidator {
     final detectedItem =
         detectedRaw != null ? friendlyItemName(detectedRaw) : null;
 
-    // Accept any clear footwear signal, even if another label scores slightly higher.
+    final sorted = List<ImageLabel>.from(labels)
+      ..sort((a, b) => b.confidence.compareTo(a.confidence));
+
+    // Clear footwear signal. A strong shoe label is enough even when the
+    // model also sees clothing, leather, or a person wearing the shoe.
     if (shoeScore >= _minShoeConfidence) {
       return FootwearImageValidationResult.accepted();
     }
 
-    // Accept weaker footwear hits when they still appear among top labels.
-    final sorted = List<ImageLabel>.from(labels)
-      ..sort((a, b) => b.confidence.compareTo(a.confidence));
-    for (final label in sorted.take(5)) {
-      if (_isShoeLabel(label.label) &&
-          label.confidence >= _weakShoeConfidence) {
-        return FootwearImageValidationResult.accepted();
-      }
-    }
-
-    // Accept when footwear is competitive with the strongest non-footwear label.
+    // Weaker footwear hits only when they compete with the other labels.
+    // A tiny shoe score on a photo of something else is not accepted.
     if (shoeScore >= _weakShoeConfidence &&
-        (nonShoeScore <= 0 || shoeScore >= nonShoeScore * 0.55)) {
+        (nonShoeScore <= 0 || shoeScore >= nonShoeScore * 0.75)) {
       return FootwearImageValidationResult.accepted();
     }
 
