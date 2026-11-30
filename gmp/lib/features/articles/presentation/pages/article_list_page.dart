@@ -152,8 +152,10 @@ class _ArticleListPageState extends State<ArticleListPage> {
         } catch (e) {
           if (!mounted) return;
           setState(() {
-            _error = UserFacingError.sanitize(e);
-            _articles = null;
+            // A later 429 must not wipe shoes that already loaded.
+            if (_articles == null) {
+              _error = UserFacingError.sanitize(e);
+            }
             _loading = false;
           });
           myRackAllowsHomeSwipe.value = true;
@@ -641,9 +643,8 @@ class _RackGridItem extends StatelessWidget {
   });
 
   static String _displayLabel(Article article) {
-    if (article.color.trim().isNotEmpty) return article.color.trim();
-    if (article.brand.trim().isNotEmpty) return article.brand.trim();
     if (article.model.trim().isNotEmpty) return article.model.trim();
+    if (article.brand.trim().isNotEmpty) return article.brand.trim();
     return 'Shoe';
   }
 
@@ -1107,9 +1108,8 @@ class _RackGridItem extends StatelessWidget {
   static const Color _ringTeal = Color(0xFF11999E);
 
   static String _displayLabel(Article a) {
-    if (a.color.trim().isNotEmpty) return a.color.trim();
-    if (a.brand.trim().isNotEmpty) return a.brand.trim();
     if (a.model.trim().isNotEmpty) return a.model.trim();
+    if (a.brand.trim().isNotEmpty) return a.brand.trim();
     return 'Shoe';
   }
 
@@ -1281,8 +1281,9 @@ class _ArticleListPageState extends State<ArticleListPage> {
         } catch (e) {
           if (!mounted) return;
           setState(() {
-            _error = UserFacingError.sanitize(e);
-            _articles = null;
+            if (_articles == null) {
+              _error = UserFacingError.sanitize(e);
+            }
             _loading = false;
           });
         }

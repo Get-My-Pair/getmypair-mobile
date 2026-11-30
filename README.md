@@ -29,6 +29,6 @@ Backend API docs: `getmypair-api/server/docs/`.
 
 ## API
 
-- Production: `https://getmypair-api.onrender.com`
+- Production: `https://api.getmypair.com`
 - Config: `gmp/lib/core/constants/api_endpoints.dart`
 - App source header: `USER_APP` (`AppConstants.appSourceForApi`)

@@ -609,9 +609,9 @@ class _HomePageState extends State<HomePage> {
           });
         } catch (_) {
           if (!mounted) return;
-          // Keep a friendly empty state in the preview — never dump API errors.
+          // Keep shoes already on screen. A 429 after upload must not blank the rack.
           setState(() {
-            _rackArticles = const <Article>[];
+            _rackArticles ??= const <Article>[];
             _rackError = null;
             _rackLoading = false;
           });

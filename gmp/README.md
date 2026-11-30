@@ -37,7 +37,7 @@ lib/
 ## API
 
 - Base URL: `lib/core/constants/api_endpoints.dart`
-- Default production: `https://getmypair-api.onrender.com`
+- Default production: `https://api.getmypair.com`
 - `X-App-Source`: `USER_APP`
 
 Backend documentation: `../../getmypair-api/server/docs/` (from monorepo root).

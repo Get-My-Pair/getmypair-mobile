@@ -110,9 +110,8 @@ class _RepairMyPairPageState extends State<RepairMyPairPage> {
   }
 
   String _displayName(Article article) {
-    if (article.brand.trim().isNotEmpty) return article.brand.trim();
     if (article.model.trim().isNotEmpty) return article.model.trim();
-    if (article.color.trim().isNotEmpty) return article.color.trim();
+    if (article.brand.trim().isNotEmpty) return article.brand.trim();
     return 'Shoe';
   }
 

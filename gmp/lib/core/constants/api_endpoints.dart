@@ -6,13 +6,12 @@ import 'active_profile_header.dart';
 /// Aligned with getmypair-api backend: /api/auth/*, /api/version.
 class ApiEndpoints {
   // Base URL — getmypair-api backend
-  // Production: Render.com hosted backend
+  // Production: https://api.getmypair.com
   // Local: 'http://localhost:3000' (Web/iOS) or 'http://10.0.2.2:3000' (Android emulator)
   // Physical device: 'http://YOUR_IP:3000' (same network as backend)
   // Web: browser may block requests (CORS). Prefer device/emulator for auth, or configure backend CORS.
   //
-  // If Render still returns 403 on `/api/cobbler/profile/nearby`, deploy latest `getmypair-api` **or**
-  // run the API locally and start the app with:
+  // To hit a local API instead:
   //   flutter run --dart-define=USE_LOCAL_API=true
   // (Web: use http://localhost:PORT matching your server; configure CORS on the API.)
 

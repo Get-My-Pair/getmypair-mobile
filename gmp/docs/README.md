@@ -23,7 +23,7 @@ Aligned with backend docs in `getmypair-api/server/docs/`.
 | Named routes | `lib/routes.dart` (many flows use `MaterialPageRoute`) |
 | Features | `lib/features/{auth,profile,articles,service,sell,payment,home,dashboard}/` |
 
-**Production API:** `https://getmypair-api.onrender.com`  
+**Production API:** `https://api.getmypair.com`  
 **Local override:** `flutter run --dart-define=USE_LOCAL_API=true` (see `ApiEndpoints`)
 
 ## App shell

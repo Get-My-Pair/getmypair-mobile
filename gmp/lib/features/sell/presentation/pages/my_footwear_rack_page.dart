@@ -130,7 +130,6 @@ class _MyFootwearRackPageState extends State<MyFootwearRackPage> {
   }
 
   String _label(SellListing listing) {
-    if (listing.color.trim().isNotEmpty) return listing.color.trim();
     if (listing.model.trim().isNotEmpty) return listing.model.trim();
     if (listing.brand.trim().isNotEmpty) return listing.brand.trim();
     return 'Shoe';
