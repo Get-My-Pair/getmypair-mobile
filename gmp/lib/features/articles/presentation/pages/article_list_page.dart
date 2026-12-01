@@ -648,6 +648,60 @@ class _RackGridItem extends StatelessWidget {
     return 'Shoe';
   }
 
+  static const double _lineHeight = 1.25;
+  static const double _minNameSize = 8.5;
+
+  /// Largest font size (down to [_minNameSize]) at which [text] fits [maxLines]
+  /// lines without cutting a word in half, so the whole name stays visible.
+  static double _fitNameSize(
+    BuildContext context,
+    String text,
+    double maxSize,
+    double width,
+    int maxLines,
+  ) {
+    final scaler = MediaQuery.textScalerOf(context);
+    bool fits(double size) {
+      final style = GoogleFonts.boldonse(
+        fontSize: size,
+        fontWeight: FontWeight.w400,
+        height: _lineHeight,
+      );
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: maxLines,
+      )..layout(maxWidth: width);
+      var ok = !painter.didExceedMaxLines;
+      painter.dispose();
+      if (!ok) return false;
+      for (final word in text.split(RegExp(r'\s+'))) {
+        if (word.isEmpty) continue;
+        final wordPainter = TextPainter(
+          text: TextSpan(text: word, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout();
+        final wordFits = wordPainter.width <= width;
+        wordPainter.dispose();
+        if (!wordFits) {
+          ok = false;
+          break;
+        }
+      }
+      return ok;
+    }
+
+    var size = maxSize;
+    while (size > _minNameSize && !fits(size)) {
+      size -= 0.5;
+    }
+    return size < _minNameSize ? _minNameSize : size;
+  }
+
   @override
   Widget build(BuildContext context) {
     final label = _displayLabel(article);
@@ -657,43 +711,59 @@ class _RackGridItem extends StatelessWidget {
     final nameSize = (12.5 * uiScale).clamp(11.0, 14.0);
     final labelGap = (3.0 * uiScale).clamp(2.0, 5.0);
     final panelPad = (6.0 * uiScale).clamp(4.0, 8.0);
+    // Room for a two-line name so it is never cropped at the bottom of the shelf.
+    final nameAreaHeight = nameSize * _lineHeight * 2 + 2;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            panelPad,
-            panelPad,
-            panelPad,
-            panelPad - 1,
-          ),
-          child: Column(
-            children: [
-              Expanded(
-                child: imageUrl.isNotEmpty
-                    ? Image.network(
-                        imageUrl,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => _rackThumbPlaceholder(),
-                      )
-                    : _rackThumbPlaceholder(),
-              ),
-              SizedBox(height: labelGap),
-              Text(
+          padding: EdgeInsets.all(panelPad),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final fitted = _fitNameSize(
+                context,
                 label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.boldonse(
-                  color: const Color(0xFF11899B),
-                  fontSize: nameSize,
-                  fontWeight: FontWeight.w400,
-                  height: 1.0,
-                ),
-              ),
-            ],
+                nameSize,
+                constraints.maxWidth,
+                2,
+              );
+              return Column(
+                children: [
+                  Expanded(
+                    child: imageUrl.isNotEmpty
+                        ? Image.network(
+                            imageUrl,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => _rackThumbPlaceholder(),
+                          )
+                        : _rackThumbPlaceholder(),
+                  ),
+                  SizedBox(height: labelGap),
+                  SizedBox(
+                    height: nameAreaHeight,
+                    width: double.infinity,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: Text(
+                        label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.boldonse(
+                          color: const Color(0xFF11899B),
+                          fontSize: fitted,
+                          fontWeight: FontWeight.w400,
+                          height: _lineHeight,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -723,7 +793,8 @@ class _RackRow extends StatelessWidget {
     final childGap = (4.0 * uiScale).clamp(2.0, 6.0);
 
     return AspectRatio(
-      aspectRatio: 3.08,
+      // Slightly taller than before so the name under each shoe fits fully.
+      aspectRatio: 2.8,
       child: Container(
         decoration: const BoxDecoration(
           color: _kRackCardBgHome,

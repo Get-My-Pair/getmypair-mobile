@@ -244,6 +244,7 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// Explains the flow without repeating the Donate / Recycle buttons above.
 class _HowSavingWorks extends StatelessWidget {
   const _HowSavingWorks();
 
@@ -361,66 +362,7 @@ class _HowSavingWorks extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        const Row(
-          children: [
-            Expanded(
-              child: _PathNote(
-                title: 'Donate',
-                body: 'Still wearable',
-              ),
-            ),
-            SizedBox(width: 8),
-            Expanded(
-              child: _PathNote(
-                title: 'Recycle',
-                body: 'Worn out',
-              ),
-            ),
-          ],
-        ),
       ],
-    );
-  }
-}
-
-class _PathNote extends StatelessWidget {
-  final String title;
-  final String body;
-
-  const _PathNote({required this.title, required this.body});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFDFE7E9),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF0F6876)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: GoogleFonts.boldonse(
-              color: const Color(0xFF062F35),
-              fontSize: 13,
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            body,
-            style: GoogleFonts.montserrat(
-              color: const Color(0xFF062F35),
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

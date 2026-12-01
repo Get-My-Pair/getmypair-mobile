@@ -1,0 +1,18 @@
+What's new in 3.0.8
+
+- Footwear photos: upload only real footwear photos, taken from the same side angle (toe pointing right). If a photo doesn't match, a clear popup explains what to fix
+- Secure checkout: after you pay, the app now confirms your payment and takes you to the success screen. Zoho's own success page no longer stays on screen
+- Closing checkout checks your payment first, so a paid order never asks you to pay again
+- RepairMyPair, MaintainMyPair and WashMyPair: updated service names, descriptions and prices
+- Thrift Store: new pairs added to browse
+- My Rack: full footwear names are shown under each shoe
+- Fewer "Too many requests" errors; only repeated logins (15 per hour) are limited
+- Stability and performance improvements
+
+---
+Paste into Play Console > Production > Create release > Release notes
+(Keep under 500 characters; English en-IN / en-US)
+
+Short paste (under 500 chars):
+
+Upload footwear photos from the same side angle, with a clear popup if a photo doesn't match. After you pay, the app confirms your payment and shows the success screen, so you won't be asked to pay again. Updated Repair, Maintain and Wash services, new Thrift Store pairs, full shoe names in My Rack, and fewer "Too many requests" errors.
