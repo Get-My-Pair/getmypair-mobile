@@ -94,7 +94,7 @@ class ApiEndpoints {
       '$baseUrl$articlesPrefix/delete/$id';
   static String get articlesUploadImage =>
       '$baseUrl$articlesPrefix/upload-image';
-  /// Server-side background removal (rembg service behind the API; no key in the app).
+  /// Server-side background removal (Photoroom, called by the API; no key in the app).
   static String get articlesRemoveBackground =>
       '$baseUrl$articlesPrefix/remove-background';
   /// Active Masteradmin Article DB categories for add/edit article.

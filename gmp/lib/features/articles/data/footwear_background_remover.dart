@@ -9,7 +9,7 @@ import '../../../core/constants/active_profile_header.dart';
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/constants/app_constants.dart';
 
-/// Footwear background removal via the GetMyPair API (server runs rembg).
+/// Footwear background removal via the GetMyPair API (server calls Photoroom).
 ///
 /// Do not call a background-removal vendor from the app — keys must never ship in APK/IPA.
 class FootwearBackgroundRemover {
