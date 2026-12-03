@@ -10,7 +10,7 @@ class FootwearCutoutPreview extends StatelessWidget {
     this.height = 180,
     this.fit = BoxFit.contain,
     this.borderRadius = 12,
-    this.backgroundColor = const Color(0xFF1A2E33),
+    this.backgroundColor = const Color(0xFFF6F3EE),
   });
 
   final File file;

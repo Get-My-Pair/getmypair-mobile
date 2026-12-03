@@ -107,7 +107,7 @@ class _FootwearColourPickerState extends State<FootwearColourPicker> {
             TextSpan(
               children: [
                 TextSpan(
-                  text: 'Colour',
+                  text: 'Colour (optional)',
                   style: GoogleFonts.montserrat(
                     fontSize: 16,
                     color: Colors.white,
