@@ -381,8 +381,9 @@ String nearestFootwearColourName(Color color) {
   return bestName;
 }
 
-/// Label for UI: the saved name if it is one, otherwise the exact `#RRGGBB`
-/// the user picked (no rounding to a nearest name).
+/// Label for UI. Named colours stay as typed. A saved `#RRGGBB` is shown as
+/// the closest colour name, because users do not read hex codes. The swatch
+/// still uses the exact picked colour.
 String footwearColourDisplayName(String? raw) {
   if (raw == null) return 'Select colour';
   final s = raw.trim();
@@ -395,14 +396,10 @@ String footwearColourDisplayName(String? raw) {
   if (lower == 'gray') return 'Grey';
 
   final parsed = parseFootwearColour(s);
-  if (parsed != null) return colourToHex(parsed);
+  if (parsed != null) return nearestFootwearColourName(parsed);
 
-  // Unknown free-text name from API — show as typed, not as hex.
-  if (!RegExp(r'^#?[0-9A-Fa-f]{6,8}$').hasMatch(s.replaceAll(' ', ''))) {
-    if (s.length == 1) return s.toUpperCase();
-    return s[0].toUpperCase() + s.substring(1);
-  }
-  return nearestFootwearColourName(parsed ?? const Color(0xFF1A1A1A));
+  if (s.length == 1) return s.toUpperCase();
+  return s[0].toUpperCase() + s.substring(1);
 }
 
 Color? parseFootwearColour(String? raw) {

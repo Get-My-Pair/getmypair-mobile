@@ -11,6 +11,7 @@ import '../bloc/payment_bloc.dart';
 import '../bloc/payment_event.dart';
 import '../bloc/payment_state.dart';
 import '../services/payment_error_handler.dart';
+import '../services/payment_invoice_pdf.dart';
 import '../utils/payment_amount_formatter.dart';
 import '../widgets/pay_now_button.dart';
 import '../widgets/payment_loader.dart';
@@ -30,6 +31,7 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage> {
   Payment? _payment;
   bool _loading = true;
   bool _checking = false;
+  bool _downloadingInvoice = false;
   bool _manualCheck = false;
   bool _autoChecked = false;
   String? _error;
@@ -82,6 +84,35 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage> {
             ),
           );
     });
+  }
+
+  Future<void> _downloadInvoice(Payment payment) async {
+    if (_downloadingInvoice) return;
+    setState(() => _downloadingInvoice = true);
+    try {
+      await PaymentInvoicePdf.download(payment);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Invoice downloaded'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Could not create the invoice. Please try again.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _downloadingInvoice = false);
+    }
   }
 
   void _copy(String label, String value) {
@@ -281,6 +312,15 @@ class _TransactionDetailsPageState extends State<TransactionDetailsPage> {
               ],
             ),
           ),
+          if (paid) ...[
+            const SizedBox(height: 16),
+            PayNowButton(
+              label: 'Download invoice',
+              loading: _downloadingInvoice,
+              icon: Icons.download_rounded,
+              onPressed: () => _downloadInvoice(payment),
+            ),
+          ],
           const SizedBox(height: 14),
           _Timeline(payment: payment),
           if (!paid) ...[
