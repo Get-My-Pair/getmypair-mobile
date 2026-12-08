@@ -6,8 +6,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:gmp/core/theme/app_colors.dart';
 import 'package:gmp/core/utils/responsive.dart';
 import 'package:gmp/core/widgets/chevron_screen_back_button.dart';
-import 'package:gmp/features/articles/data/footwear_orientation_detector.dart';
 import 'package:gmp/features/articles/presentation/widgets/footwear_angle_overlay.dart';
+import 'package:gmp/features/articles/presentation/widgets/footwear_photo_rules_dialog.dart';
 import 'package:gmp/features/articles/presentation/widgets/footwear_scanner_overlay.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -142,14 +142,10 @@ class _FootwearCameraCapturePageState extends State<FootwearCameraCapturePage> {
       final file = await _persistCapture(xFile);
       if (file == null || !mounted) return;
 
-      final orientation = await FootwearOrientationDetector.detect(file);
+      final issue = await footwearPhotoIssue(file);
       if (!mounted) return;
-      if (!orientation.isRightFacing) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(FootwearOrientationDetector.wrongSideMessage),
-          ),
-        );
+      if (issue != null) {
+        await showFootwearPhotoRulesDialog(context, issue: issue);
         return;
       }
 
@@ -195,7 +191,7 @@ class _FootwearCameraCapturePageState extends State<FootwearCameraCapturePage> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Does this show a clear side profile?',
+                  'Does this match the sample? Side view, toe pointing right.',
                   style: GoogleFonts.montserrat(color: Colors.white70, fontSize: 14),
                   textAlign: TextAlign.center,
                 ),
@@ -269,26 +265,26 @@ class _FootwearCameraCapturePageState extends State<FootwearCameraCapturePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Select at least $_minCaptures image${_minCaptures > 1 ? 's' : ''}.',
+            'Select at least $_minCaptures footwear photo${_minCaptures > 1 ? 's' : ''}.',
           ),
         ),
       );
       return;
     }
 
-    final accepted = <File>[];
-    for (final file in files.take(_maxCaptures)) {
-      final orientation = await FootwearOrientationDetector.detect(file);
-      if (!orientation.isRightFacing) continue;
-      accepted.add(file);
-    }
+    final candidates = files.take(_maxCaptures).toList();
+    final accepted = await filterFootwearFiles(context, candidates);
     if (!mounted) return;
     if (accepted.length < _minCaptures) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(FootwearOrientationDetector.wrongSideMessage),
-        ),
-      );
+      if (accepted.length == candidates.length) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Select at least $_minCaptures footwear photo${_minCaptures > 1 ? 's' : ''} from the same angle.',
+            ),
+          ),
+        );
+      }
       return;
     }
     Navigator.pop(context, accepted);

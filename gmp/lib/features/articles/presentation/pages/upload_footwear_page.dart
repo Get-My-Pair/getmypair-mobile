@@ -13,6 +13,7 @@ import 'package:gmp/features/articles/data/footwear_image_validator.dart';
 import 'package:gmp/features/articles/data/footwear_live_scanner.dart';
 import 'package:gmp/features/articles/data/footwear_orientation_detector.dart';
 import 'package:gmp/features/articles/presentation/widgets/footwear_cutout_preview.dart';
+import 'package:gmp/features/articles/presentation/widgets/footwear_photo_rules_dialog.dart';
 import 'package:gmp/features/articles/presentation/widgets/footwear_scanner_overlay.dart';
 import 'package:gmp/features/articles/presentation/pages/footwear_camera_capture_page.dart';
 import 'package:gmp/features/auth/domain/usecases/get_valid_access_token.dart';
@@ -358,13 +359,10 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
     );
   }
 
-  Future<void> _showFootwearValidationError(
-    FootwearImageValidationResult result,
-  ) {
-    return _showMessageDialog(
-      title: FootwearImageValidator.dialogTitle(result),
-      message: result.message ?? FootwearImageValidator.rejectionMessage,
-      isError: true,
+  Future<void> _showFootwearValidationError() {
+    return showFootwearPhotoRulesDialog(
+      context,
+      issue: FootwearPhotoIssue.notFootwear,
     );
   }
 
@@ -394,7 +392,7 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
 
       if (!mounted) return;
       if (!result.isFootwear) {
-        await _showFootwearValidationError(result);
+        await _showFootwearValidationError();
         return;
       }
 
@@ -444,9 +442,9 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
           await FootwearOrientationDetector.detect(imageToSave);
       if (!mounted) return;
       if (!orientation.isRightFacing) {
-        await _showMessageDialog(
-          title: 'Wrong side',
-          message: FootwearOrientationDetector.wrongSideMessage,
+        await showFootwearPhotoRulesDialog(
+          context,
+          issue: FootwearPhotoIssue.wrongAngle,
         );
         return;
       }
@@ -498,7 +496,7 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Does this show a clear side profile?',
+                  'Does this match the sample? Side view, toe pointing right.',
                   style: GoogleFonts.montserrat(
                     color: Colors.white70,
                     fontSize: 14,
@@ -802,8 +800,8 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
           ),
           const SizedBox(height: 16),
           Text(
-            'Please upload a clear image showing the side profile '
-            'of your footwear for accurate detection.',
+            'Upload a footwear photo only, from the same side angle as the guide. '
+            'Sneakers, sandals, heels, boots, and every other type are supported.',
             softWrap: true,
             textAlign: TextAlign.start,
             style: GoogleFonts.montserrat(
@@ -1071,7 +1069,7 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
           ),
           const SizedBox(height: 12),
           Text(
-            'or Upload images of the same orientation',
+            'or upload a photo of the same angle',
             textAlign: TextAlign.center,
             maxLines: 2,
             style: GoogleFonts.montserrat(

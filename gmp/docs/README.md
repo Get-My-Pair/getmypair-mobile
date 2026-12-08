@@ -19,11 +19,11 @@ Aligned with backend docs in `getmypair-api/server/docs/`.
 | Entry | `lib/main.dart` → splash → auth → dashboard / onboarding |
 | DI | `lib/injection_container.dart` |
 | API base & paths | `lib/core/constants/api_endpoints.dart` |
-| App constants | `lib/core/constants/app_constants.dart` (`USER_APP`, version `3.0.4`) |
+| App constants | `lib/core/constants/app_constants.dart` (`USER_APP`, version `3.0.8`) |
 | Named routes | `lib/routes.dart` (many flows use `MaterialPageRoute`) |
 | Features | `lib/features/{auth,profile,articles,service,sell,payment,home,dashboard}/` |
 
-**Production API:** `https://getmypair-api.onrender.com`  
+**Production API:** `https://api.getmypair.com`  
 **Local override:** `flutter run --dart-define=USE_LOCAL_API=true` (see `ApiEndpoints`)
 
 ## App shell

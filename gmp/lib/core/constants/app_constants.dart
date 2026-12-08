@@ -1,7 +1,7 @@
 class AppConstants {
   // App Info (align with pubspec.yaml version)
   static const String appName = 'GetMyPair';
-  static const String appVersion = '3.0.4';
+  static const String appVersion = '3.0.9';
 
   /// Sent as X-App-Source to backend for role assignment (USER_APP -> user role).
   static const String appSourceForApi = 'USER_APP';
@@ -31,7 +31,7 @@ class AppConstants {
   // API Configuration
   // Backend server runs on port 3000 by default
   // Update ApiEndpoints.baseUrl for different environments
-  static const String defaultApiBaseUrl = 'https://getmypair-api.onrender.com';
+  static const String defaultApiBaseUrl = 'https://api.getmypair.com';
   
   // Backend API Response Format
   // Success: { success: true, message: string, data?: object }

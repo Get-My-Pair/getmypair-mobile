@@ -6,13 +6,12 @@ import 'active_profile_header.dart';
 /// Aligned with getmypair-api backend: /api/auth/*, /api/version.
 class ApiEndpoints {
   // Base URL — getmypair-api backend
-  // Production: Render.com hosted backend
+  // Production: https://api.getmypair.com
   // Local: 'http://localhost:3000' (Web/iOS) or 'http://10.0.2.2:3000' (Android emulator)
   // Physical device: 'http://YOUR_IP:3000' (same network as backend)
   // Web: browser may block requests (CORS). Prefer device/emulator for auth, or configure backend CORS.
   //
-  // If Render still returns 403 on `/api/cobbler/profile/nearby`, deploy latest `getmypair-api` **or**
-  // run the API locally and start the app with:
+  // To hit a local API instead:
   //   flutter run --dart-define=USE_LOCAL_API=true
   // (Web: use http://localhost:PORT matching your server; configure CORS on the API.)
 
@@ -95,7 +94,7 @@ class ApiEndpoints {
       '$baseUrl$articlesPrefix/delete/$id';
   static String get articlesUploadImage =>
       '$baseUrl$articlesPrefix/upload-image';
-  /// Server-side remove.bg proxy (API key never leaves the backend).
+  /// Server-side background removal (Photoroom, called by the API; no key in the app).
   static String get articlesRemoveBackground =>
       '$baseUrl$articlesPrefix/remove-background';
   /// Active Masteradmin Article DB categories for add/edit article.
@@ -111,6 +110,7 @@ class ApiEndpoints {
   static String get rentListings => '$baseUrl$rentPrefix/listings';
   static String get rentAvailable => '$baseUrl$rentPrefix/available';
   static String get rentRequests => '$baseUrl$rentPrefix/requests';
+  static String get rentCheckout => '$baseUrl$rentPrefix/checkout';
   static String get rentIncomingRequests => '$baseUrl$rentPrefix/requests/incoming';
 
   static const String donatePrefix = '/api/donate';
@@ -176,6 +176,7 @@ class ApiEndpoints {
   static String get paymentLink => '$baseUrl$paymentPrefix/link';
   static String get paymentVerify => '$baseUrl$paymentPrefix/verify';
   static String get paymentOrder => '$baseUrl$paymentPrefix/order';
+  static String get paymentOpenCart => '$baseUrl$paymentPrefix/open-cart';
   static String paymentHistory({int page = 1, int limit = 20}) =>
       '$baseUrl$paymentPrefix/history?page=$page&limit=$limit';
   static String paymentById(String paymentId) =>

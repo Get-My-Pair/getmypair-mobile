@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:gmp/core/bgtheme.dart';
+import 'package:gmp/features/articles/presentation/widgets/footwear_photo_rules_dialog.dart';
 import 'package:gmp/features/auth/domain/usecases/get_valid_access_token.dart';
 import 'package:gmp/features/donate/data/donate_remote_datasource.dart';
 import 'package:gmp/injection_container.dart';
@@ -63,8 +64,10 @@ class _DonateRequestPageState extends State<DonateRequestPage> {
 
   Future<void> _pick() async {
     final file = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
-    if (file == null) return;
-    final bytes = await file.readAsBytes();
+    if (file == null || !mounted) return;
+    final accepted = await filterFootwearImages(context, [file]);
+    if (accepted.isEmpty || !mounted) return;
+    final bytes = await accepted.first.readAsBytes();
     if (!mounted) return;
     setState(() {
       _photo = bytes;

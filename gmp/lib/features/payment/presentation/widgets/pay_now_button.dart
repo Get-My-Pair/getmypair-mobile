@@ -9,6 +9,7 @@ class PayNowButton extends StatelessWidget {
   final bool loading;
   final String label;
   final bool showIcon;
+  final IconData? icon;
 
   /// Green disabled “Payment Paid” style after successful payment.
   final bool paid;
@@ -19,6 +20,7 @@ class PayNowButton extends StatelessWidget {
     this.loading = false,
     this.label = 'Pay now',
     this.showIcon = true,
+    this.icon,
     this.paid = false,
   });
 
@@ -70,7 +72,7 @@ class PayNowButton extends StatelessWidget {
                           Icon(
                             paid
                                 ? Icons.check_circle_rounded
-                                : Icons.payment_rounded,
+                                : (icon ?? Icons.payment_rounded),
                             size: 20,
                             color: Colors.white,
                           ),

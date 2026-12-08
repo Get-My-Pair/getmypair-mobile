@@ -167,10 +167,6 @@ class _ArticleCreatePageState extends State<ArticleCreatePage> {
 
   bool get _canSave =>
       !_submitting &&
-      _modelController.text.trim().isNotEmpty &&
-      (_selectedBrand?.trim().isNotEmpty ?? false) &&
-      _resolvedColor != null &&
-      _selectedSizeNumber != null &&
       _imageFiles.length >= _minFootwearPhotos &&
       _imageFiles.length <= _maxFootwearPhotos;
 
@@ -204,13 +200,7 @@ class _ArticleCreatePageState extends State<ArticleCreatePage> {
     if (_imageFiles.length < _minFootwearPhotos) {
       setState(() {
         _errorMessage =
-            'Please upload at least $_minFootwearPhotos side-profile photos using Upload Footwear.';
-      });
-      return;
-    }
-    if (_selectedSizeNumber == null || _resolvedColor == null) {
-      setState(() {
-        _errorMessage = 'Please select shoe size and colour.';
+            'Please upload at least $_minFootwearPhotos side-profile photo using Upload Footwear.';
       });
       return;
     }
@@ -233,12 +223,14 @@ class _ArticleCreatePageState extends State<ArticleCreatePage> {
               .toList();
 
           // Create article first (API requires article to exist before upload-image)
+          final brand = _selectedBrand?.trim() ?? '';
+          final model = _modelController.text.trim();
           final article = await sl<CreateArticle>().call(token,
-            brand: _selectedBrand!.trim(),
-            model: _modelController.text.trim(),
+            brand: brand.isEmpty ? 'Not specified' : brand,
+            model: model.isEmpty ? 'Footwear' : model,
             category: _category,
             footwearType: _footwearType,
-            color: _resolvedColor!,
+            color: _resolvedColor ?? '',
             purchaseYear: _purchaseYear,
             condition: _condition,
             materials: materials,
@@ -358,7 +350,7 @@ class _ArticleCreatePageState extends State<ArticleCreatePage> {
                 ],
                 _field(
                   _modelController,
-                  'Name your footwear',
+                  'Name your footwear (optional)',
                   textCapitalization: TextCapitalization.words,
                 ),
                 const SizedBox(height: 20),
@@ -415,10 +407,7 @@ class _ArticleCreatePageState extends State<ArticleCreatePage> {
             textCapitalization: textCapitalization,
             style: _inputTextStyle(),
             decoration: _glassInputDecoration(hintText: placeholder),
-            validator: (v) {
-              if (hint.startsWith('Purchase')) return null;
-              return (v == null || v.trim().isEmpty) ? 'Required' : null;
-            },
+            validator: (_) => null,
           ),
         ),
       ],
@@ -450,7 +439,7 @@ class _ArticleCreatePageState extends State<ArticleCreatePage> {
         Padding(
           padding: const EdgeInsets.only(left: 2, bottom: 6),
           child: Text(
-            'Brand',
+            'Brand (optional)',
             style: GoogleFonts.montserrat(
               fontSize: 16,
               color: Colors.white,
@@ -793,7 +782,7 @@ class _ArticleCreatePageState extends State<ArticleCreatePage> {
         Padding(
           padding: const EdgeInsets.only(left: 2, bottom: 6),
           child: Text(
-            'Size',
+            'Size (optional)',
             style: GoogleFonts.montserrat(
               fontSize: 16,
               color: Colors.white,
