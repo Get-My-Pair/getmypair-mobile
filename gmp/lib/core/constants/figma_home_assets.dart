@@ -8,7 +8,7 @@ abstract final class FigmaHomeAssets {
       'https://www.figma.com/api/mcp/asset/6f6d9a2d-7883-48df-aecc-0a14054bc194';
   static const String chevronRight =
       'https://www.figma.com/api/mcp/asset/544a7fbe-dbd4-46d5-a933-fd15130bad98';
-  static const String bell =
+  static const String bell = 
       'https://www.figma.com/api/mcp/asset/f72f8e91-49da-47ac-b4db-b26a3fe975ab';
   static const String search =
       'https://www.figma.com/api/mcp/asset/86be91f0-2c6b-4d8a-a9c0-97db4c0a436f';

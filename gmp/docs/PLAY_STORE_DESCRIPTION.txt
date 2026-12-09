@@ -1,0 +1,57 @@
+GetMyPair — Play Store listing copy
+Paste into Play Console > Store presence > Main store listing
+
+================================================================================
+SHORT DESCRIPTION (max 80 characters)
+================================================================================
+
+Care, repair, rent, sell & thrift your footwear — all in one app.
+
+(Count: 64 characters)
+
+Alternate options:
+- Your footwear hub for care, repair, rent, sell and thrift.
+- Repair, care, rent and rehome your shoes with GetMyPair.
+
+================================================================================
+FULL DESCRIPTION (max 4000 characters)
+================================================================================
+
+GetMyPair is your all-in-one footwear companion — care for the pairs you love, repair them when they need help, rent when you want something new, and rehome or thrift when it’s time to move on.
+
+ONE HOME FOR EVERY PAIR
+Add your footwear to My Rack — your Digital Shoe Passport. Keep each pair organised with photos, details and history so you always know what’s in your collection.
+
+CARE WHEN YOU NEED IT
+Book CareMyPair services right from the app:
+• RepairMyPair — soles, construction, hardware and more
+• MaintainMyPair — keep your footwear looking sharp
+• WashMyPair — refresh and clean your favourite pairs
+
+Track requests, get estimates and pay securely in-app.
+
+REHOME & SELL
+Ready for a change? List pairs through Sell My Pair or RehomeMyPair and give your footwear a second life.
+
+RENT & THRIFT
+Browse RentMyPair and the Thrift Store for styles you can try, rent or discover — without filling your closet forever.
+
+BUILT FOR REAL LIFE
+• Quick OTP login
+• Family profiles and saved addresses
+• Secure checkout and payment history
+• Invoices you can save and share
+• Support when you need it
+
+Whether you’re protecting a favourite pair or finding the next one, GetMyPair keeps footwear simple, useful and cared for.
+
+Download GetMyPair and give every pair a longer, better life.
+
+www.getmypair.com
+support@getmypair.com
+
+================================================================================
+WHAT’S NEW — 3.0.9 (release notes, max 500 characters)
+================================================================================
+
+Version bump for Play Store release. Stability and performance improvements.
