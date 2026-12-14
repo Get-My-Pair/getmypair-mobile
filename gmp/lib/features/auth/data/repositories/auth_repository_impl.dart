@@ -378,6 +378,53 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<Either<Failure, void>> deleteAccount() async {
+    try {
+      final accessToken = await localDataSource.getAccessToken();
+      if (accessToken == null || accessToken.isEmpty) {
+        return const Left(AuthenticationFailure('Not signed in'));
+      }
+      if (!await networkInfo.isConnected) {
+        return const Left(NetworkFailure('No internet connection'));
+      }
+
+      try {
+        await remoteDataSource.deleteAccount(accessToken);
+      } on ServerException catch (e) {
+        // If token expired, try one refresh then delete again.
+        if (e.statusCode == 401) {
+          final refreshResult = await refreshToken();
+          if (refreshResult.isLeft()) {
+            return Left(AuthenticationFailure(e.message));
+          }
+          final retryToken = await localDataSource.getAccessToken();
+          if (retryToken == null || retryToken.isEmpty) {
+            return Left(AuthenticationFailure(e.message));
+          }
+          await remoteDataSource.deleteAccount(retryToken);
+        } else {
+          return Left(ServerFailure(e.message));
+        }
+      }
+
+      // Account is gone — wipe session + trusted-device credentials.
+      try {
+        await localDataSource.clearDeviceAuth();
+      } catch (_) {}
+      await localDataSource.clearAll();
+      return const Right(null);
+    } on ServerException catch (e) {
+      return Left(ServerFailure(e.message));
+    } on NetworkException catch (e) {
+      return Left(NetworkFailure(e.message));
+    } on CacheException catch (e) {
+      return Left(CacheFailure(e.message));
+    } catch (e) {
+      return Left(CacheFailure('Unexpected error: ${e.toString()}'));
+    }
+  }
+
+  @override
   Future<Either<Failure, bool>> isAuthenticated() async {
     try {
       // Logged in = local session present (cleared on logout / rejected refresh).

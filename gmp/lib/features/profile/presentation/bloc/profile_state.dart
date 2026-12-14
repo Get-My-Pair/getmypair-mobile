@@ -60,3 +60,17 @@ class ProfileSwitching extends ProfileState {
   @override
   List<Object?> get props => [profile, targetProfileId, targetName];
 }
+
+/// Family member removed successfully — UI should refresh and confirm.
+class ProfileFamilyMemberDeleted extends ProfileState {
+  final UserProfile profile;
+  final String deletedMemberId;
+  final String deletedMemberName;
+  const ProfileFamilyMemberDeleted({
+    required this.profile,
+    required this.deletedMemberId,
+    required this.deletedMemberName,
+  });
+  @override
+  List<Object?> get props => [profile, deletedMemberId, deletedMemberName];
+}

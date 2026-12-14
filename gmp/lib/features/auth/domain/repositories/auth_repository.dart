@@ -25,6 +25,8 @@ abstract class AuthRepository {
   });
   Future<Either<Failure, User>> getCurrentUser();
   Future<Either<Failure, void>> logout();
+  /// Permanently delete the signed-in account on the server, then wipe local session.
+  Future<Either<Failure, void>> deleteAccount();
   Future<Either<Failure, bool>> isAuthenticated();
   Future<Either<Failure, void>> refreshToken();
   /// Returns a valid access token, refreshing if expired. Use for API calls to maintain login until refresh token expires.

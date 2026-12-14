@@ -5,6 +5,7 @@ import '../../domain/entities/user.dart';
 import '../../domain/usecases/check_auth_status.dart';
 import '../../domain/usecases/clear_session_locally.dart';
 import '../../domain/usecases/complete_profile.dart';
+import '../../domain/usecases/delete_account.dart';
 import '../../domain/usecases/get_current_user.dart';
 import '../../domain/usecases/login_with_email.dart';
 import '../../domain/usecases/logout.dart';
@@ -20,6 +21,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final CompleteProfile completeProfile;
   final GetCurrentUser getCurrentUser;
   final Logout logout;
+  final DeleteAccount deleteAccount;
   final CheckAuthStatus checkAuthStatus;
   final ClearSessionLocally clearSessionLocally;
 
@@ -30,6 +32,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     required this.completeProfile,
     required this.getCurrentUser,
     required this.logout,
+    required this.deleteAccount,
     required this.checkAuthStatus,
     required this.clearSessionLocally,
   }) : super(const AuthInitial()) {
@@ -39,6 +42,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthLoginWithEmail>(_onLoginWithEmail);
     on<AuthCompleteProfile>(_onCompleteProfile);
     on<AuthLogout>(_onLogout);
+    on<AuthDeleteAccount>(_onDeleteAccount);
     on<AuthSessionExpired>(_onSessionExpired);
     on<AuthClearError>(_onClearError);
   }
@@ -187,6 +191,19 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     emit(const AuthLoading());
 
     final result = await logout();
+    result.fold(
+      (failure) => emit(AuthError(_mapFailureToMessage(failure))),
+      (_) => emit(const AuthUnauthenticated()),
+    );
+  }
+
+  Future<void> _onDeleteAccount(
+    AuthDeleteAccount event,
+    Emitter<AuthState> emit,
+  ) async {
+    emit(const AuthLoading());
+
+    final result = await deleteAccount();
     result.fold(
       (failure) => emit(AuthError(_mapFailureToMessage(failure))),
       (_) => emit(const AuthUnauthenticated()),

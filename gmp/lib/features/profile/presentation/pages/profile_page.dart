@@ -86,6 +86,40 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
+  void _deleteAccount() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Delete Account',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        content: const Text(
+          'This permanently deletes your GetMyPair account, family profiles, '
+          'and related data. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              context.read<AuthBloc>().add(const AuthDeleteAccount());
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _logout() {
     showDialog(
       context: context,
@@ -539,6 +573,12 @@ class _ProfilePageState extends State<ProfilePage> {
                                     scale: layoutScale,
                                     showDivider: false,
                                     children: [
+                                      _GradientMenuTile(
+                                        icon: Icons.delete_forever_outlined,
+                                        title: 'Delete Account',
+                                        scale: layoutScale,
+                                        onTap: _deleteAccount,
+                                      ),
                                       _GradientMenuTile(
                                         iconAssetPath:
                                             'assets/images/icons/profile/log-out.svg',
