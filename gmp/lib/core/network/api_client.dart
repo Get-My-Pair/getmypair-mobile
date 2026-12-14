@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'api_config.dart';
+import '../navigation/app_navigator.dart';
 import '../storage/secure_storage_service.dart';
 
 /// Dio API Client with interceptors for auth and error handling
@@ -154,41 +155,65 @@ class _AuthInterceptor extends Interceptor {
     handler.next(options);
   }
 
+  Future<void> _forceLogout() async {
+    await _storage.clearAll();
+    SessionExpiryNotifier.notify();
+  }
+
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) async {
     if (err.response?.statusCode == 401) {
-      // Try to refresh token. Login state must change ONLY when the refresh
-      // token is genuinely rejected by the backend (401/403). Network errors,
-      // timeouts, and 5xx responses must NOT clear the session – they are
-      // transient and the next request / app launch can retry.
+      // Skip refresh loop for the refresh endpoint itself.
+      if (err.requestOptions.path.contains(ApiConfig.refreshToken)) {
+        await _forceLogout();
+        return handler.next(err);
+      }
+
       final refreshToken = await _storage.getRefreshToken();
-      if (refreshToken != null) {
-        try {
-          final response = await _dio.post(
-            ApiConfig.refreshToken,
-            data: {'refresh_token': refreshToken},
+      if (refreshToken == null || refreshToken.isEmpty) {
+        await _forceLogout();
+        return handler.next(err);
+      }
+
+      try {
+        final response = await _dio.post(
+          ApiConfig.refreshToken,
+          data: {'refreshToken': refreshToken},
+        );
+
+        final data = response.data;
+        final payload = data is Map && data['data'] is Map
+            ? data['data'] as Map
+            : data is Map
+                ? data
+                : null;
+        final newAccessToken = payload?['accessToken'] as String?;
+
+        if (response.statusCode == 200 &&
+            newAccessToken != null &&
+            newAccessToken.isNotEmpty) {
+          final newRefreshToken =
+              payload?['refreshToken'] as String? ?? refreshToken;
+          await _storage.saveTokens(
+            accessToken: newAccessToken,
+            refreshToken: newRefreshToken,
           );
 
-          if (response.statusCode == 200) {
-            final newAccessToken = response.data['access_token'];
-            final newRefreshToken = response.data['refresh_token'];
-
-            await _storage.saveTokens(
-              accessToken: newAccessToken,
-              refreshToken: newRefreshToken,
-            );
-
-            err.requestOptions.headers['Authorization'] =
-                'Bearer $newAccessToken';
-            final retryResponse = await _dio.fetch(err.requestOptions);
-            return handler.resolve(retryResponse);
-          }
-        } on DioException catch (_) {
-          // Auto-logout disabled: never clear local session on refresh failure.
-          // Manual logout is the only path that clears tokens.
-        } catch (_) {
-          // Unknown error – treat as transient; do not log out.
+          err.requestOptions.headers['Authorization'] =
+              'Bearer $newAccessToken';
+          final retryResponse = await _dio.fetch(err.requestOptions);
+          return handler.resolve(retryResponse);
         }
+
+        await _forceLogout();
+      } on DioException catch (e) {
+        final code = e.response?.statusCode;
+        // Only clear session when the backend rejects the refresh token.
+        if (code == 401 || code == 403) {
+          await _forceLogout();
+        }
+      } catch (_) {
+        // Transient / unknown — keep session for retry.
       }
     }
     handler.next(err);

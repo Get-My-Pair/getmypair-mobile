@@ -19,9 +19,9 @@ import 'onboarding/onboarding_flow_page.dart';
 /// Persistent-login splash screen.
 ///
 /// Local storage is the source of truth for "has this user logged in?".
-/// If a cached user and any token are present we route straight to the
-/// dashboard. Token expiry / refresh rejection never auto-logout — only
-/// manual Logout clears the session.
+/// If a cached user and any token are present we route to the dashboard.
+/// When AuthBloc emits [AuthUnauthenticated] (e.g. refresh token rejected),
+/// we send the user to onboarding / login.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -89,12 +89,12 @@ class _SplashScreenState extends State<SplashScreen> {
     if (!_minDurationElapsed) return;
     if (_hasLocalSession == null) return;
 
-    // Fast path: trust local storage. If the user logged in before and we
-    // have not seen a definitive AuthUnauthenticated yet, go straight to the
-    // dashboard. The bloc's background check will redirect to login later
-    // only if the backend explicitly rejects the refresh token.
+    // Trust local storage for a fast path, but never stay on dashboard once
+    // AuthBloc confirms the session is gone (refresh rejected / cleared).
     final goDashboard = state is AuthAuthenticated ||
-        (_hasLocalSession == true && state is! AuthUnauthenticated);
+        (_hasLocalSession == true &&
+            state is! AuthUnauthenticated &&
+            state is! AuthError);
 
     _navigated = true;
     final Widget next = goDashboard

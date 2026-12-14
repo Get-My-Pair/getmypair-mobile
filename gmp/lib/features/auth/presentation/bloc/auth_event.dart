@@ -76,8 +76,7 @@ class AuthLogout extends AuthEvent {
   const AuthLogout();
 }
 
-/// Session refresh failed. Auto-logout is disabled — kept for compatibility;
-/// AuthBloc re-checks local session instead of clearing it.
+/// Refresh token rejected by the backend — clear session and show login.
 class AuthSessionExpired extends AuthEvent {
   const AuthSessionExpired();
 }

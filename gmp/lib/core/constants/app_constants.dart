@@ -16,7 +16,9 @@ class AppConstants {
   static const String deviceAuthTokenKey = 'device_auth_token';
   static const String deviceAuthMobileKey = 'device_auth_mobile';
   static const String deviceAuthExpiresAtKey = 'device_auth_expires_at';
-  
+  /// SharedPreferences flag — missing after uninstall ⇒ fresh install.
+  static const String hasRunBeforeKey = 'has_run_before';
+
   // Validation
   static const int minNameLength = 2;
   static const int maxNameLength = 100;

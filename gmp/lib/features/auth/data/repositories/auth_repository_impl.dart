@@ -1,6 +1,7 @@
 import 'package:dartz/dartz.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/errors/exceptions.dart';
+import '../../../../core/navigation/app_navigator.dart';
 import '../../../../core/network/network_info.dart';
 import '../../../../core/utils/jwt_helper.dart';
 import '../../domain/entities/user.dart';
@@ -9,9 +10,8 @@ import '../datasources/auth_local_datasource.dart';
 import '../datasources/auth_remote_datasource.dart';
 import '../models/login_response_model.dart';
 
-/// Session: user stays logged in until they tap Logout.
-/// Access token is refreshed automatically when possible; refresh failure never
-/// clears the local session or forces login.
+/// Session: refresh when access expires; clear + force login when the backend
+/// rejects the refresh token (401/403). Network/5xx never auto-logout.
 class AuthRepositoryImpl implements AuthRepository {
   final AuthRemoteDataSource remoteDataSource;
   final AuthLocalDataSource localDataSource;
@@ -44,6 +44,16 @@ class AuthRepositoryImpl implements AuthRepository {
     // Presence alone is enough — never treat JWT `exp` as auto-logout.
     return refreshToken != null && refreshToken.isNotEmpty;
   }
+
+  /// Clears local session and notifies UI when the refresh token is rejected.
+  Future<void> _forceSessionExpiry() async {
+    try {
+      await localDataSource.clearAll();
+    } catch (_) {}
+    SessionExpiryNotifier.notify();
+  }
+
+  bool _isAuthFailure(Failure failure) => failure is AuthenticationFailure;
 
   Future<void> _persistDeviceAuth(String mobile, LoginResponseModel response) async {
     final auth = response.data?.deviceAuth;
@@ -256,30 +266,28 @@ class AuthRepositoryImpl implements AuthRepository {
       if (accessToken == null || accessToken.isEmpty) {
         final hasRefreshToken = await _hasUsableRefreshToken();
         if (!hasRefreshToken) {
-          if (cachedUser != null) {
-            // Keep user in app until they manually logout.
-            return Right(cachedUser);
-          }
-          return const Left(AuthenticationFailure('No valid refresh token found'));
+          await _forceSessionExpiry();
+          return const Left(
+              AuthenticationFailure('No valid refresh token found'));
         }
 
         final refreshResult = await refreshToken();
         if (refreshResult.isLeft()) {
-          // Never auto-logout on refresh failure — prefer cached profile.
-          if (cachedUser != null) {
-            return Right(cachedUser);
-          }
-          return refreshResult.fold(
-            (l) => Left(l),
-            (_) => const Left(AuthenticationFailure('Refresh failed')),
+          // Auth rejected → already cleared in refreshToken().
+          // Transient errors → keep cached profile when offline/unstable.
+          final failure = refreshResult.fold(
+            (l) => l,
+            (_) => const AuthenticationFailure('Refresh failed'),
           );
+          if (_isAuthFailure(failure)) return Left(failure);
+          if (cachedUser != null) return Right(cachedUser);
+          return Left(failure);
         }
         accessToken = await localDataSource.getAccessToken();
         if (accessToken == null || accessToken.isEmpty) {
-          if (cachedUser != null) {
-            return Right(cachedUser);
-          }
-          return const Left(AuthenticationFailure('No access token after refresh'));
+          await _forceSessionExpiry();
+          return const Left(
+              AuthenticationFailure('No access token after refresh'));
         }
       }
 
@@ -314,14 +322,11 @@ class AuthRepositoryImpl implements AuthRepository {
                 }
               }
             }
-            // Refresh failed — keep local session; never force logout.
-            if (cachedUser != null) {
-              return Right(cachedUser);
-            }
-            return refreshResult.fold(
-              (failure) => Left(failure),
-              (_) => Left(ServerFailure(e.message)),
-            );
+            final failure = refreshResult.fold(
+              (l) => l, (_) => ServerFailure(e.message));
+            if (_isAuthFailure(failure)) return Left(failure);
+            if (cachedUser != null) return Right(cachedUser);
+            return Left(failure);
           }
           // Non-auth server errors should not force logout if we have cached user.
           if (cachedUser != null) {
@@ -375,7 +380,7 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<Either<Failure, bool>> isAuthenticated() async {
     try {
-      // Logged in = local session present. Only manual logout clears it.
+      // Logged in = local session present (cleared on logout / rejected refresh).
       return Right(await _hasLocalSession());
     } on CacheException catch (e) {
       return Left(CacheFailure(e.message));
@@ -404,6 +409,7 @@ class AuthRepositoryImpl implements AuthRepository {
     try {
       final refreshToken = await localDataSource.getRefreshToken();
       if (refreshToken == null) {
+        await _forceSessionExpiry();
         return const Left(AuthenticationFailure('No refresh token found'));
       }
 
@@ -427,6 +433,7 @@ class AuthRepositoryImpl implements AuthRepository {
               message.contains('jwt expired') ||
               message.contains('unauthorized');
           if (isRefreshAuthFailure) {
+            await _forceSessionExpiry();
             return Left(AuthenticationFailure(e.message));
           }
           return Left(ServerFailure(e.message));
@@ -448,19 +455,20 @@ class AuthRepositoryImpl implements AuthRepository {
     try {
       var accessToken = await localDataSource.getAccessToken();
       if (accessToken == null || accessToken.isEmpty) {
-        // If access token is missing, attempt refresh before treating
-        // the session as expired. This keeps users logged in until
-        // refresh token is no longer valid.
+        // Missing access token → refresh; auth rejection clears session.
         final refreshResult = await refreshToken();
         if (refreshResult.isLeft()) {
-          return refreshResult.fold(
-            (l) => Left(l),
-            (_) => const Left(AuthenticationFailure('Refresh failed')),
+          final failure = refreshResult.fold(
+            (l) => l,
+            (_) => const AuthenticationFailure('Refresh failed'),
           );
+          return Left(failure);
         }
         accessToken = await localDataSource.getAccessToken();
         if (accessToken == null || accessToken.isEmpty) {
-          return const Left(AuthenticationFailure('No access token after refresh'));
+          await _forceSessionExpiry();
+          return const Left(
+              AuthenticationFailure('No access token after refresh'));
         }
       }
       // Refresh proactively only when token has a parsable `exp` claim.
@@ -473,11 +481,17 @@ class AuthRepositoryImpl implements AuthRepository {
       if (shouldRefresh) {
         final refreshResult = await refreshToken();
         if (refreshResult.isLeft()) {
-          return refreshResult.fold((l) => Left(l), (_) => const Left(AuthenticationFailure('Refresh failed')));
+          final failure = refreshResult.fold(
+            (l) => l,
+            (_) => const AuthenticationFailure('Refresh failed'),
+          );
+          return Left(failure);
         }
         accessToken = await localDataSource.getAccessToken();
         if (accessToken == null) {
-          return const Left(AuthenticationFailure('No access token after refresh'));
+          await _forceSessionExpiry();
+          return const Left(
+              AuthenticationFailure('No access token after refresh'));
         }
       }
       return Right(accessToken);

@@ -21,8 +21,6 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final GetCurrentUser getCurrentUser;
   final Logout logout;
   final CheckAuthStatus checkAuthStatus;
-  // Kept for DI compatibility; auto-logout no longer clears session.
-  // ignore: unused_field
   final ClearSessionLocally clearSessionLocally;
 
   AuthBloc({
@@ -51,8 +49,6 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(const AuthLoading());
 
-    // Login state is governed by local session + manual logout only.
-    // Token expiry / refresh rejection must NOT auto-logout.
     final result = await checkAuthStatus();
     final isAuthenticated = result.fold((_) => false, (value) => value);
     if (!isAuthenticated) {
@@ -61,12 +57,17 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     }
 
     final userResult = await getCurrentUser();
+    if (userResult.isLeft()) {
+      final failure = userResult.fold((l) => l, (_) => null);
+      // AuthenticationFailure is already cleared in the repository; ensure wipe.
+      if (failure is AuthenticationFailure) {
+        await clearSessionLocally();
+      }
+      emit(const AuthUnauthenticated());
+      return;
+    }
     userResult.fold(
-      (failure) {
-        // Still considered logged in locally, but we have no User to render.
-        // Do not clear tokens — next launch / API call can recover.
-        emit(const AuthUnauthenticated());
-      },
+      (_) {},
       (user) => emit(AuthAuthenticated(user)),
     );
   }
@@ -196,9 +197,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthSessionExpired event,
     Emitter<AuthState> emit,
   ) async {
-    // Auto-logout disabled: keep local session. User must tap Logout.
-    // Re-check status so UI stays authenticated when cached user exists.
-    add(const AuthCheckStatus());
+    await clearSessionLocally();
+    emit(const AuthUnauthenticated());
   }
 
   Future<void> _onClearError(
