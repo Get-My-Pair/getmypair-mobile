@@ -81,15 +81,18 @@ class _FootwearCameraCapturePageState extends State<FootwearCameraCapturePage> {
   }
 
   Future<void> _initCamera() async {
-    final status = await Permission.camera.request();
-    if (!status.isGranted) {
-      if (mounted) {
-        setState(() {
-          _initializing = false;
-          _error = 'Camera permission is required to capture footwear photos.';
-        });
+    if (Platform.isAndroid) {
+      final status = await Permission.camera.request();
+      if (!status.isGranted) {
+        if (mounted) {
+          setState(() {
+            _initializing = false;
+            _error =
+                'Camera permission is required to capture footwear photos.';
+          });
+        }
+        return;
       }
-      return;
     }
 
     try {
@@ -112,6 +115,16 @@ class _FootwearCameraCapturePageState extends State<FootwearCameraCapturePage> {
       setState(() {
         _controller = controller;
         _initializing = false;
+      });
+    } on CameraException catch (e) {
+      if (!mounted) return;
+      final denied = e.code.contains('AccessDenied') ||
+          e.code.contains('PermissionDenied');
+      setState(() {
+        _initializing = false;
+        _error = denied
+            ? 'Camera permission is required to capture footwear photos.'
+            : (e.description ?? e.code);
       });
     } catch (e) {
       if (!mounted) return;
