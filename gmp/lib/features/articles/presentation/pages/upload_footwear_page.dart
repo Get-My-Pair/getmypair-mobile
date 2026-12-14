@@ -359,10 +359,11 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
     );
   }
 
-  Future<void> _showFootwearValidationError() {
+  Future<void> _showFootwearValidationError({String? detailMessage}) {
     return showFootwearPhotoRulesDialog(
       context,
       issue: FootwearPhotoIssue.notFootwear,
+      detailMessage: detailMessage,
     );
   }
 
@@ -392,7 +393,7 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
 
       if (!mounted) return;
       if (!result.isFootwear) {
-        await _showFootwearValidationError();
+        await _showFootwearValidationError(detailMessage: result.message);
         return;
       }
 
