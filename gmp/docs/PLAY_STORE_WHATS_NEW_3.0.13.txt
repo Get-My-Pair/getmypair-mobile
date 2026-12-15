@@ -1,0 +1,14 @@
+What's new in 3.0.13
+
+- Footwear scanning: real shoes, boots, sandals, slippers and heels are accepted more reliably
+- Fixed false "not footwear" errors when the camera clearly captured a shoe
+- Side-angle shoe photos work better across all footwear types
+- Stability improvements for capture and upload
+
+---
+Paste into Play Console > Production > Create release > Release notes
+(Keep under 500 characters; English en-IN / en-US)
+
+Short paste (under 500 chars):
+
+Footwear scanning now recognises all types of shoes more reliably — fewer false "not footwear" errors when your shoe is clearly in frame. Side-angle captures work better across sneakers, boots, sandals, slippers and heels.
