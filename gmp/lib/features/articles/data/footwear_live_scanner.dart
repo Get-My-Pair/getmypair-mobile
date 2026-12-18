@@ -115,15 +115,16 @@ class FootwearLiveScanner {
   /// Stops streaming and leaves the controller ready for [CameraController.takePicture].
   Future<void> prepareForStillCapture(CameraController controller) async {
     await stop();
-    // CameraX needs a short settle after unbinding ImageAnalysis.
-    await Future<void>.delayed(const Duration(milliseconds: 150));
+    // CameraX needs settle time after unbinding ImageAnalysis; rushing into
+    // takePicture or a new ImageLabeler causes "Could not verify" failures.
+    await Future<void>.delayed(const Duration(milliseconds: 350));
     if (controller.value.isInitialized && controller.value.isStreamingImages) {
       try {
         await controller.stopImageStream();
       } catch (e) {
         debugPrint('FootwearLiveScanner: prepareForStillCapture stop failed: $e');
       }
-      await Future<void>.delayed(const Duration(milliseconds: 80));
+      await Future<void>.delayed(const Duration(milliseconds: 120));
     }
   }
 

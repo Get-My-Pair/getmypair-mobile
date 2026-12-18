@@ -9,6 +9,7 @@ class FootwearImageValidationResult {
     required this.isFootwear,
     this.message,
     this.detectedItem,
+    this.verificationUnavailable = false,
   });
 
   final bool isFootwear;
@@ -16,6 +17,10 @@ class FootwearImageValidationResult {
 
   /// Friendly name of what ML Kit detected (e.g. "tea cap", "coffee cup").
   final String? detectedItem;
+
+  /// True when the on-device checker could not run (busy / plugin / model).
+  /// Distinct from a real "not footwear" reject.
+  final bool verificationUnavailable;
 
   factory FootwearImageValidationResult.accepted() {
     return const FootwearImageValidationResult._(isFootwear: true);
@@ -32,13 +37,14 @@ class FootwearImageValidationResult {
     );
   }
 
-  /// Used when on-device ML Kit cannot run. Fail closed so non-footwear
-  /// photos are not accepted when verification is unavailable.
+  /// Used when on-device ML Kit cannot run (detector busy after live camera
+  /// teardown, MissingPluginException, etc.).
   factory FootwearImageValidationResult.unavailable({String? message}) {
     return FootwearImageValidationResult._(
       isFootwear: false,
+      verificationUnavailable: true,
       message: message ??
-          'Could not verify this photo. Please try again with a clear footwear image.',
+          'Could not verify this photo right now. Please try again with a clear footwear image.',
     );
   }
 }
@@ -563,12 +569,15 @@ class FootwearImageValidator {
       );
     }
 
-    // One retry: live-scanner teardown can briefly leave the native detector busy.
+    // Live-scanner teardown often leaves the native detector busy briefly —
+    // retry with backoff before reporting unavailable.
+    const backoffMs = <int>[0, 350, 700, 1200];
     Object? lastError;
     StackTrace? lastStack;
-    for (var attempt = 0; attempt < 2; attempt++) {
-      if (attempt > 0) {
-        await Future<void>.delayed(const Duration(milliseconds: 200));
+    for (var attempt = 0; attempt < backoffMs.length; attempt++) {
+      final wait = backoffMs[attempt];
+      if (wait > 0) {
+        await Future<void>.delayed(Duration(milliseconds: wait));
       }
       final labeler = ImageLabeler(
         options: ImageLabelerOptions(confidenceThreshold: _labelThreshold),
@@ -591,8 +600,6 @@ class FootwearImageValidator {
       }
     }
 
-    // MissingPluginException / model failures: fail closed (do not accept
-    // non-footwear). User can retry after the detector is ready.
     debugPrint(
       'FootwearImageValidator: giving up after retries: $lastError\n$lastStack',
     );

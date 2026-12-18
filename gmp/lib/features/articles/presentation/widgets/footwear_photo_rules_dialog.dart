@@ -24,6 +24,11 @@ Future<FootwearPhotoIssue?> footwearPhotoIssue(
 
   final result = await FootwearImageValidator.validate(file);
   if (!result.isFootwear) {
+    // ML Kit busy/unavailable is not a real "not footwear" reject — allow
+    // the photo through so camera/gallery uploads are not blocked.
+    if (result.verificationUnavailable) {
+      return null;
+    }
     onRejectedMessage?.call(
       result.message ?? FootwearImageValidator.rejectionMessage,
     );
