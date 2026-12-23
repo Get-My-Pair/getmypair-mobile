@@ -136,16 +136,21 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
   int get _remaining => _maxPhotos - _images.length;
 
   Future<void> _initCamera() async {
-    final status = await Permission.camera.request();
-    if (!status.isGranted) {
-      if (mounted) {
-        setState(() {
-          _cameraInitializing = false;
-          _cameraError =
-              'Camera permission is required to capture footwear photos.';
-        });
+    // On iOS the `camera` plugin shows the system prompt itself on first use;
+    // permission_handler can report "denied" without ever prompting, so only
+    // gate on it for Android.
+    if (Platform.isAndroid) {
+      final status = await Permission.camera.request();
+      if (!status.isGranted) {
+        if (mounted) {
+          setState(() {
+            _cameraInitializing = false;
+            _cameraError =
+                'Camera permission is required to capture footwear photos.';
+          });
+        }
+        return;
       }
-      return;
     }
 
     try {
@@ -177,6 +182,16 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
         _cameraError = null;
       });
       await _startLiveScan(controller);
+    } on CameraException catch (e) {
+      if (!mounted) return;
+      final denied = e.code.contains('AccessDenied') ||
+          e.code.contains('PermissionDenied');
+      setState(() {
+        _cameraInitializing = false;
+        _cameraError = denied
+            ? 'Camera permission is required to capture footwear photos.'
+            : (e.description ?? e.code);
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -200,20 +215,9 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
     // Android uses the system photo picker — no READ_MEDIA_* permissions required.
     if (Platform.isAndroid) return true;
 
-    if (!Platform.isIOS) return true;
-
-    var status = await Permission.photos.status;
-    if (status.isGranted || status.isLimited) return true;
-
-    status = await Permission.photos.request();
-    if (status.isGranted || status.isLimited) return true;
-
-    if (!mounted) return false;
-    await _showMessageDialog(
-      title: 'Photo access needed',
-      message: 'Photo library access is required to upload images.',
-    );
-    return false;
+    // iOS image_picker uses the system photo picker (PHPicker), which needs no
+    // photo-library permission. Gating on permission_handler only blocked users.
+    return true;
   }
 
   Future<void> _pickFromGallery() async {
@@ -703,9 +707,16 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
                 const SizedBox(height: 12),
                 TextButton(
                   onPressed: () async {
-                    final status = await Permission.camera.status;
-                    if (status.isPermanentlyDenied) {
+                    final permissionError = (_cameraError ?? '')
+                        .contains('permission is required');
+                    if (Platform.isIOS && permissionError) {
+                      // iOS never re-prompts after a denial; send to Settings.
                       await openAppSettings();
+                    } else if (Platform.isAndroid) {
+                      final status = await Permission.camera.status;
+                      if (status.isPermanentlyDenied) {
+                        await openAppSettings();
+                      }
                     }
                     if (!mounted) return;
                     setState(() {
