@@ -155,10 +155,18 @@ class _FootwearCameraCapturePageState extends State<FootwearCameraCapturePage> {
       final file = await _persistCapture(xFile);
       if (file == null || !mounted) return;
 
-      final issue = await footwearPhotoIssue(file);
+      String? rejectionDetail;
+      final issue = await footwearPhotoIssue(
+        file,
+        onRejectedMessage: (msg) => rejectionDetail = msg,
+      );
       if (!mounted) return;
       if (issue != null) {
-        await showFootwearPhotoRulesDialog(context, issue: issue);
+        await showFootwearPhotoRulesDialog(
+          context,
+          issue: issue,
+          detailMessage: rejectionDetail,
+        );
         return;
       }
 

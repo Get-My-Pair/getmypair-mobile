@@ -9,6 +9,7 @@ class FootwearImageValidationResult {
     required this.isFootwear,
     this.message,
     this.detectedItem,
+    this.verificationUnavailable = false,
   });
 
   final bool isFootwear;
@@ -16,6 +17,10 @@ class FootwearImageValidationResult {
 
   /// Friendly name of what ML Kit detected (e.g. "tea cap", "coffee cup").
   final String? detectedItem;
+
+  /// True when the on-device checker could not run (busy / plugin / model).
+  /// Distinct from a real "not footwear" reject.
+  final bool verificationUnavailable;
 
   factory FootwearImageValidationResult.accepted() {
     return const FootwearImageValidationResult._(isFootwear: true);
@@ -32,12 +37,14 @@ class FootwearImageValidationResult {
     );
   }
 
-  /// Used when on-device ML Kit cannot run. Callers should treat this as a
-  /// soft pass — never block the user from capturing/uploading.
+  /// Used when on-device ML Kit cannot run (detector busy after live camera
+  /// teardown, MissingPluginException, etc.).
   factory FootwearImageValidationResult.unavailable({String? message}) {
     return FootwearImageValidationResult._(
-      isFootwear: true,
-      message: message,
+      isFootwear: false,
+      verificationUnavailable: true,
+      message: message ??
+          'Could not verify this photo right now. Please try again with a clear footwear image.',
     );
   }
 }
@@ -46,9 +53,13 @@ class FootwearImageValidationResult {
 class FootwearImageValidator {
   FootwearImageValidator._();
 
+  /// Low bar so side-on shoe photos (all styles) clear reliably.
+  /// Competing leather/clothing/person labels must not block a real shoe.
   static const double _minShoeConfidence = 0.22;
-  static const double _weakShoeConfidence = 0.16;
-  static const double _labelThreshold = 0.22;
+  static const double _weakShoeConfidence = 0.15;
+  static const double _labelThreshold = 0.18;
+  static const double _softFootwearAcceptConfidence = 0.42;
+  static const double _dominantNonShoeConfidence = 0.70;
 
   /// Exposed for live camera scanning (same threshold as file validation).
   static double get labelThreshold => _labelThreshold;
@@ -76,6 +87,8 @@ class FootwearImageValidator {
     'sport shoe',
     'sports shoe',
     'sports shoes',
+    'outdoor shoe',
+    'outdoor shoes',
     'gym shoe',
     'gym shoes',
     'cross trainer',
@@ -90,6 +103,10 @@ class FootwearImageValidator {
     'ankle boots',
     'combat boot',
     'combat boots',
+    'cowboy boot',
+    'cowboy boots',
+    'winter boot',
+    'winter boots',
     'wellington',
     'wellington boot',
     'wellingtons',
@@ -108,7 +125,7 @@ class FootwearImageValidator {
     'flipflop',
     'flipflops',
     'flip-flops',
-    'slide',
+    'slide sandal',
     'slides',
     'thong sandal',
     'slipper',
@@ -120,7 +137,7 @@ class FootwearImageValidator {
     'loafers',
     'oxford',
     'oxfords',
-    'derby',
+    'derby shoe',
     'brogue',
     'brogues',
     'moccasin',
@@ -131,7 +148,7 @@ class FootwearImageValidator {
     'ballet flat',
     'ballet flats',
     'flat shoe',
-    'flats',
+    'shoe flat',
     'heel',
     'heels',
     'high heel',
@@ -142,7 +159,8 @@ class FootwearImageValidator {
     'pumps',
     'stiletto',
     'stilettos',
-    'wedge',
+    'wedge heel',
+    'wedge shoe',
     'wedges',
     'platform shoe',
     'clog',
@@ -185,11 +203,167 @@ class FootwearImageValidator {
     'leather boot',
     'formal shoe',
     'casual shoe',
+    'plimsoll',
+    'plimsolls',
+    'shoelace',
+    'shoe lace',
+    'shoe-lace',
+    'insole',
+    'outsole',
+    'footwear fashion',
   ];
 
-  static bool _isShoeLabel(String text) {
+  /// Labels that often appear on real footwear photos but are not shoe names.
+  /// Used as supporting evidence when a direct shoe tag is weak/missing.
+  static const List<String> _softFootwearTerms = [
+    'fashion accessory',
+    'leather',
+    'suede',
+    'canvas',
+    'rubber sole',
+    'sports equipment',
+    'sports gear',
+    'hiking equipment',
+    'outdoor recreation',
+  ];
+
+  /// Background / co-occurring labels that must not count as "not footwear".
+  static const List<String> _ambientTerms = [
+    'person',
+    'people',
+    'human',
+    'man',
+    'woman',
+    'boy',
+    'girl',
+    'face',
+    'skin',
+    'hand',
+    'arm',
+    'leg',
+    'foot',
+    'feet',
+    'toe',
+    'toes',
+    'clothing',
+    'apparel',
+    'costume',
+    'trousers',
+    'pants',
+    'jeans',
+    'shorts',
+    'skirt',
+    'dress',
+    'sock',
+    'socks',
+    'floor',
+    'flooring',
+    'carpet',
+    'rug',
+    'tile',
+    'wood',
+    'wooden',
+    'furniture',
+    'table',
+    'chair',
+    'room',
+    'indoor',
+    'outdoor',
+    'ground',
+    'grass',
+    'asphalt',
+    'concrete',
+    'product',
+    'photography',
+    'selfie',
+    'brown',
+    'black',
+    'white',
+    'grey',
+    'gray',
+    'beige',
+    'tan',
+    'red',
+    'blue',
+    'green',
+    'yellow',
+    'pink',
+    'orange',
+    'purple',
+    'navy',
+    'silver',
+    'gold',
+  ];
+
+  /// Clearly non-footwear objects — only these can force a hard reject.
+  static const List<String> _hardNonShoeTerms = [
+    'coffee',
+    'cup',
+    'mug',
+    'bottle',
+    'glass',
+    'phone',
+    'smartphone',
+    'mobile',
+    'laptop',
+    'computer',
+    'keyboard',
+    'remote',
+    'food',
+    'meal',
+    'pizza',
+    'fruit',
+    'vegetable',
+    'plate',
+    'bowl',
+    'dog',
+    'cat',
+    'animal',
+    'car',
+    'automobile',
+    'vehicle',
+    'bicycle',
+    'tree',
+    'flower',
+    'plant',
+    'book',
+    'document',
+    'pen',
+    'scissors',
+    'key',
+    'wallet',
+    'watch',
+    'glasses',
+    'sunglasses',
+    'backpack',
+    'handbag',
+    'purse',
+    'bag',
+    'hat',
+    'cap',
+    'helmet',
+    'toy',
+    'ball',
+  ];
+
+  static bool _containsAny(String text, List<String> terms) {
     final lower = text.toLowerCase();
-    return _shoeTerms.any((term) => lower.contains(term));
+    return terms.any((term) => lower.contains(term));
+  }
+
+  static bool _isShoeLabel(String text) => _containsAny(text, _shoeTerms);
+
+  static bool _isSoftFootwearLabel(String text) =>
+      _containsAny(text, _softFootwearTerms);
+
+  static bool _isAmbientLabel(String text) =>
+      _containsAny(text, _ambientTerms);
+
+  static bool _isHardNonShoeLabel(String text) {
+    final lower = text.toLowerCase();
+    // Avoid treating "football" / "shoe bag" style noise as hard rejects.
+    if (_isShoeLabel(lower) || _isSoftFootwearLabel(lower)) return false;
+    return _hardNonShoeTerms.any((term) => lower.contains(term));
   }
 
   /// Maps ML Kit labels to user-friendly phrases in error copy.
@@ -263,8 +437,20 @@ class FootwearImageValidator {
   static String buildRejectedMessage({
     String? detectedItem,
     bool weakShoe = false,
-  }) =>
-      rejectionMessage;
+  }) {
+    final item = detectedItem?.trim();
+    if (item != null &&
+        item.isNotEmpty &&
+        item.toLowerCase() != 'shoe' &&
+        item.toLowerCase() != 'footwear') {
+      return 'That looks like a $item, not footwear. Only footwear photos are accepted.';
+    }
+    if (weakShoe) {
+      return 'Footwear was not clear enough. Move closer, use better light, '
+          'and show the whole shoe from the side.';
+    }
+    return rejectionMessage;
+  }
 
   /// Title for the error popup (fixed; no detected-item label).
   static String dialogTitle(FootwearImageValidationResult result) {
@@ -281,52 +467,85 @@ class FootwearImageValidator {
     }
 
     ImageLabel? bestShoe;
-    ImageLabel? bestNonShoe;
+    ImageLabel? bestSoft;
+    ImageLabel? bestHardNonShoe;
+    ImageLabel? bestOther;
 
     for (final label in labels) {
-      if (_isShoeLabel(label.label)) {
+      final text = label.label;
+      if (_isShoeLabel(text)) {
         if (bestShoe == null || label.confidence > bestShoe.confidence) {
           bestShoe = label;
         }
+      } else if (_isSoftFootwearLabel(text)) {
+        if (bestSoft == null || label.confidence > bestSoft.confidence) {
+          bestSoft = label;
+        }
+      } else if (_isAmbientLabel(text)) {
+        // Ignore person/floor/colour/clothing — common on real shoe photos.
+        continue;
+      } else if (_isHardNonShoeLabel(text)) {
+        if (bestHardNonShoe == null ||
+            label.confidence > bestHardNonShoe.confidence) {
+          bestHardNonShoe = label;
+        }
       } else {
-        if (bestNonShoe == null || label.confidence > bestNonShoe.confidence) {
-          bestNonShoe = label;
+        if (bestOther == null || label.confidence > bestOther.confidence) {
+          bestOther = label;
         }
       }
     }
 
     final shoeScore = bestShoe?.confidence ?? 0.0;
-    final nonShoeScore = bestNonShoe?.confidence ?? 0.0;
-    final detectedRaw = bestNonShoe?.label;
+    final softScore = bestSoft?.confidence ?? 0.0;
+    final hardNonShoeScore = bestHardNonShoe?.confidence ?? 0.0;
+    final detectedRaw = bestHardNonShoe?.label ?? bestOther?.label;
     final detectedItem =
         detectedRaw != null ? friendlyItemName(detectedRaw) : null;
 
-    final sorted = List<ImageLabel>.from(labels)
-      ..sort((a, b) => b.confidence.compareTo(a.confidence));
-
-    // Clear footwear signal. A strong shoe label is enough even when the
-    // model also sees clothing, leather, or a person wearing the shoe.
-    if (shoeScore >= _minShoeConfidence) {
+    // Any direct footwear label is enough — do not let leather/clothing/person
+    // outrank a real shoe (that was rejecting valid captures).
+    if (shoeScore >= _weakShoeConfidence) {
       return FootwearImageValidationResult.accepted();
     }
 
-    // Weaker footwear hits only when they compete with the other labels.
-    // A tiny shoe score on a photo of something else is not accepted.
-    if (shoeScore >= _weakShoeConfidence &&
-        (nonShoeScore <= 0 || shoeScore >= nonShoeScore * 0.75)) {
+    if (shoeScore >= _minShoeConfidence * 0.5 &&
+        softScore >= _softFootwearAcceptConfidence * 0.7) {
       return FootwearImageValidationResult.accepted();
     }
 
-    if (shoeScore > 0 && shoeScore < _weakShoeConfidence) {
+    // Soft footwear context alone (fashion accessory + leather/rubber, etc.).
+    if (softScore >= _softFootwearAcceptConfidence &&
+        hardNonShoeScore < _dominantNonShoeConfidence) {
+      return FootwearImageValidationResult.accepted();
+    }
+
+    // Strong cup/phone/food/etc. with no footwear signal.
+    if (hardNonShoeScore >= _dominantNonShoeConfidence && shoeScore <= 0) {
       return FootwearImageValidationResult.rejected(
         detectedItem: detectedItem,
-        message: buildRejectedMessage(weakShoe: true),
+        message: buildRejectedMessage(detectedItem: detectedItem),
       );
     }
 
+    if (shoeScore > 0 && shoeScore < _weakShoeConfidence) {
+      // Tiny incidental shoe tag — only reject if a hard non-shoe dominates.
+      if (hardNonShoeScore >= _dominantNonShoeConfidence) {
+        return FootwearImageValidationResult.rejected(
+          detectedItem: detectedItem,
+          message: buildRejectedMessage(detectedItem: detectedItem),
+        );
+      }
+      return FootwearImageValidationResult.accepted();
+    }
+
+    final sorted = List<ImageLabel>.from(labels)
+      ..sort((a, b) => b.confidence.compareTo(a.confidence));
     final topOverall = sorted.first;
-    final dynamicItem = _isShoeLabel(topOverall.label)
-        ? detectedItem
+    final dynamicItem = _isShoeLabel(topOverall.label) ||
+            _isSoftFootwearLabel(topOverall.label) ||
+            _isAmbientLabel(topOverall.label)
+        ? null
         : friendlyItemName(topOverall.label);
 
     return FootwearImageValidationResult.rejected(
@@ -342,17 +561,23 @@ class FootwearImageValidator {
       );
     }
 
-    // ML Kit image labeling is unavailable on web — allow upload without blocking.
+    // ML Kit image labeling is unavailable on web — fail closed.
     if (kIsWeb) {
-      return FootwearImageValidationResult.accepted();
+      return FootwearImageValidationResult.unavailable(
+        message:
+            'Footwear photo checks need the mobile app. Please capture on your phone.',
+      );
     }
 
-    // One retry: live-scanner teardown can briefly leave the native detector busy.
+    // Live-scanner teardown often leaves the native detector busy briefly —
+    // retry with backoff before reporting unavailable.
+    const backoffMs = <int>[0, 350, 700, 1200];
     Object? lastError;
     StackTrace? lastStack;
-    for (var attempt = 0; attempt < 2; attempt++) {
-      if (attempt > 0) {
-        await Future<void>.delayed(const Duration(milliseconds: 200));
+    for (var attempt = 0; attempt < backoffMs.length; attempt++) {
+      final wait = backoffMs[attempt];
+      if (wait > 0) {
+        await Future<void>.delayed(Duration(milliseconds: wait));
       }
       final labeler = ImageLabeler(
         options: ImageLabelerOptions(confidenceThreshold: _labelThreshold),
@@ -375,11 +600,12 @@ class FootwearImageValidator {
       }
     }
 
-    // MissingPluginException, model download failures, emulator gaps, etc.
-    // must not block capture — same soft-pass behavior as web.
     debugPrint(
       'FootwearImageValidator: giving up after retries: $lastError\n$lastStack',
     );
-    return FootwearImageValidationResult.unavailable();
+    return FootwearImageValidationResult.unavailable(
+      message:
+          'Could not verify this photo right now. Please try again with a clear footwear image.',
+    );
   }
 }

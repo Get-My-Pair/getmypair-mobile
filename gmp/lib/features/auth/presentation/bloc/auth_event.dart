@@ -76,6 +76,11 @@ class AuthLogout extends AuthEvent {
   const AuthLogout();
 }
 
+/// Permanently delete the signed-in account (primary profile).
+class AuthDeleteAccount extends AuthEvent {
+  const AuthDeleteAccount();
+}
+
 /// Refresh token rejected by the backend — clear session and show login.
 class AuthSessionExpired extends AuthEvent {
   const AuthSessionExpired();

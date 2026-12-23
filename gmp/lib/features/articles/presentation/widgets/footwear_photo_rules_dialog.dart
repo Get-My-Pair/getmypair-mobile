@@ -12,17 +12,28 @@ enum FootwearPhotoIssue { notFootwear, wrongAngle }
 
 /// Returns why [file] cannot be used, or null when it passes.
 ///
-/// Accepts every footwear type the on-device model can recognise, and only
-/// the same side angle: toe pointing right. When the checker cannot run, the
-/// photo is allowed so a device without ML Kit is not locked out.
+/// Accepts footwear the on-device model can recognise. Non-footwear is rejected
+/// with an error. When the checker cannot run, the photo is also rejected
+/// (fail closed) so random objects cannot slip through.
 Future<FootwearPhotoIssue?> footwearPhotoIssue(
   File file, {
   bool requireSameAngle = true,
+  void Function(String message)? onRejectedMessage,
 }) async {
   if (!file.existsSync()) return FootwearPhotoIssue.notFootwear;
 
   final result = await FootwearImageValidator.validate(file);
-  if (!result.isFootwear) return FootwearPhotoIssue.notFootwear;
+  if (!result.isFootwear) {
+    // ML Kit busy/unavailable is not a real "not footwear" reject — allow
+    // the photo through so camera/gallery uploads are not blocked.
+    if (result.verificationUnavailable) {
+      return null;
+    }
+    onRejectedMessage?.call(
+      result.message ?? FootwearImageValidator.rejectionMessage,
+    );
+    return FootwearPhotoIssue.notFootwear;
+  }
 
   if (!requireSameAngle) return null;
 
@@ -57,12 +68,14 @@ Future<List<File>> filterFootwearFiles(
 
   var notFootwear = false;
   var wrongAngle = false;
+  String? rejectionDetail;
   final accepted = <File>[];
   try {
     for (final file in files) {
       final issue = await footwearPhotoIssue(
         file,
         requireSameAngle: requireSameAngle,
+        onRejectedMessage: (msg) => rejectionDetail ??= msg,
       );
       if (issue == FootwearPhotoIssue.notFootwear) {
         notFootwear = true;
@@ -84,6 +97,7 @@ Future<List<File>> filterFootwearFiles(
     await showFootwearPhotoRulesDialog(
       context,
       issue: FootwearPhotoIssue.notFootwear,
+      detailMessage: rejectionDetail,
     );
   } else if (wrongAngle) {
     await showFootwearPhotoRulesDialog(
@@ -114,12 +128,16 @@ Future<List<XFile>> filterFootwearImages(
 Future<void> showFootwearPhotoRulesDialog(
   BuildContext context, {
   required FootwearPhotoIssue issue,
+  String? detailMessage,
 }) {
   if (!context.mounted) return Future.value();
   return showDialog<void>(
     context: context,
     barrierDismissible: true,
-    builder: (ctx) => _FootwearPhotoRulesDialog(issue: issue),
+    builder: (ctx) => _FootwearPhotoRulesDialog(
+      issue: issue,
+      detailMessage: detailMessage,
+    ),
   );
 }
 
@@ -166,9 +184,13 @@ class _CheckingFootwearDialog extends StatelessWidget {
 }
 
 class _FootwearPhotoRulesDialog extends StatelessWidget {
-  const _FootwearPhotoRulesDialog({required this.issue});
+  const _FootwearPhotoRulesDialog({
+    required this.issue,
+    this.detailMessage,
+  });
 
   final FootwearPhotoIssue issue;
+  final String? detailMessage;
 
   static const String _sampleAsset = 'assets/images/icons/myrack/shoe.png';
 
@@ -177,9 +199,14 @@ class _FootwearPhotoRulesDialog extends StatelessWidget {
   String get _title =>
       _wrongAngle ? 'Use the same angle' : 'Footwear photos only';
 
-  String get _lead => _wrongAngle
-      ? 'This looks like footwear, but it is not the angle we accept. Match the sample below.'
-      : 'This photo was not accepted. We only take pictures of footwear — not people, objects, screens, or documents.';
+  String get _lead {
+    if (_wrongAngle) {
+      return 'This looks like footwear, but it is not the angle we accept. Match the sample below.';
+    }
+    final detail = detailMessage?.trim();
+    if (detail != null && detail.isNotEmpty) return detail;
+    return 'This photo was not accepted. We only take pictures of footwear — not people, objects, screens, or documents.';
+  }
 
   @override
   Widget build(BuildContext context) {

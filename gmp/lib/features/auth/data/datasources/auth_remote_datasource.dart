@@ -39,6 +39,7 @@ abstract class AuthRemoteDataSource {
   });
   Future<UserModel> getCurrentUser(String accessToken);
   Future<void> logout(String refreshToken, String? accessToken);
+  Future<void> deleteAccount(String accessToken);
   Future<String> refreshToken(String refreshToken); // Returns new access token
 }
 
@@ -328,6 +329,20 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     } catch (e) {
       // Even if logout fails, we should clear local storage
       throw ServerException('Failed to logout: ${e.toString()}');
+    }
+  }
+
+  @override
+  Future<void> deleteAccount(String accessToken) async {
+    try {
+      await client.delete(
+        ApiEndpoints.deleteAccount,
+        accessToken: accessToken,
+      );
+    } on ServerException {
+      rethrow;
+    } catch (e) {
+      throw ServerException('Failed to delete account: ${e.toString()}');
     }
   }
 

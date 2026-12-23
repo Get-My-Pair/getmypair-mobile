@@ -47,6 +47,8 @@ class ApiEndpoints {
   static String get completeProfile => '$baseUrl$apiPrefix/complete-profile';
   static String get refreshToken => '$baseUrl$apiPrefix/refresh-token';
   static String get logout => '$baseUrl$apiPrefix/logout';
+  /// Permanently delete the signed-in account.
+  static String get deleteAccount => '$baseUrl$apiPrefix/account';
   static String get me => '$baseUrl$apiPrefix/me';
 
   // Manage Devices (active sessions)

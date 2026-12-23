@@ -259,6 +259,10 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
       return;
     }
 
+    // Live status is cleared when the image stream stops — remember it first.
+    final liveAccepted =
+        _scanStatus == FootwearScanStatus.footwearDetected;
+
     setState(() => _capturing = true);
     try {
       // Must fully stop the live ML image stream before takePicture (CameraX).
@@ -279,7 +283,13 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
         }
         return;
       }
-      await _processNewImage(file);
+      // Live ML already saw footwear, or still-check often fails right after
+      // CameraX tears down ImageAnalysis — don't block a good camera shot.
+      await _processNewImage(
+        file,
+        skipFootwearCheck: liveAccepted,
+        acceptIfUnverified: true,
+      );
     } catch (e) {
       if (mounted) {
         final raw = e.toString();
@@ -363,41 +373,63 @@ class _UploadFootwearPageState extends State<UploadFootwearPage>
     );
   }
 
-  Future<void> _showFootwearValidationError() {
+  Future<void> _showFootwearValidationError({String? detailMessage}) {
     return showFootwearPhotoRulesDialog(
       context,
       issue: FootwearPhotoIssue.notFootwear,
+      detailMessage: detailMessage,
     );
   }
 
-  Future<void> _processNewImage(File file) async {
+  Future<void> _processNewImage(
+    File file, {
+    bool skipFootwearCheck = false,
+    bool acceptIfUnverified = false,
+  }) async {
     if (!mounted) return;
 
     await _liveScanner.stop();
     setState(() {
       _validatingImage = true;
-      _processingLabel = 'Checking footwear…';
+      _processingLabel =
+          skipFootwearCheck ? 'Saving photo…' : 'Checking footwear…';
       _scanStatus = FootwearScanStatus.idle;
     });
 
     try {
-      FootwearImageValidationResult result;
-      try {
-        result = await FootwearImageValidator.validate(file);
-      } catch (e) {
-        if (!mounted) return;
-        await _showMessageDialog(
-          title: 'Processing failed',
-          message:
-              'Could not verify this image. Please try again.\n${e.toString().replaceFirst('Exception: ', '')}',
-        );
-        return;
-      }
+      if (!skipFootwearCheck) {
+        FootwearImageValidationResult result;
+        try {
+          result = await FootwearImageValidator.validate(file);
+        } catch (e) {
+          if (!mounted) return;
+          if (acceptIfUnverified) {
+            debugPrint(
+              'UploadFootwear: ML check threw after camera capture; accepting: $e',
+            );
+          } else {
+            await _showMessageDialog(
+              title: 'Processing failed',
+              message:
+                  'Could not verify this image. Please try again.\n${e.toString().replaceFirst('Exception: ', '')}',
+            );
+            return;
+          }
+          result = FootwearImageValidationResult.accepted();
+        }
 
-      if (!mounted) return;
-      if (!result.isFootwear) {
-        await _showFootwearValidationError();
-        return;
+        if (!mounted) return;
+        if (!result.isFootwear) {
+          // Detector busy after live stream close — not a real "not footwear".
+          if (result.verificationUnavailable && acceptIfUnverified) {
+            debugPrint(
+              'UploadFootwear: ML unavailable after camera capture; accepting photo',
+            );
+          } else {
+            await _showFootwearValidationError(detailMessage: result.message);
+            return;
+          }
+        }
       }
 
       File imageToSave = file;

@@ -67,6 +67,7 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     if (s is ProfileImageUploading) return s.profile;
     if (s is AddressActionLoading) return s.profile;
     if (s is ProfileSwitching) return s.profile;
+    if (s is ProfileFamilyMemberDeleted) return s.profile;
     if (s is ProfileError) return s.profile;
     return null;
   }
@@ -381,17 +382,29 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
       FamilyMemberDeleteRequested event, Emitter<ProfileState> emit) async {
     final current = _currentProfile();
     if (current != null) emit(AddressActionLoading(current));
+    final deletedName = current == null
+        ? 'profile'
+        : _displayNameFor(current, event.memberId);
     try {
       await deleteFamilyMember(
         accessToken: event.accessToken,
         memberId: event.memberId,
       );
-      if (current != null && current.activeProfileId == event.memberId) {
+      // Always fall back to primary (self) locally — backend also resets
+      // activeProfileId when the deleted member was active.
+      if (current != null) {
         await _rememberActive(
           current.copyWith(activeProfileId: kSelfProfileId),
         );
       }
-      emit(ProfileLoaded(await _reloadProfile(event.accessToken)));
+      final refreshed = await _reloadProfile(event.accessToken);
+      emit(ProfileFamilyMemberDeleted(
+        profile: refreshed,
+        deletedMemberId: event.memberId,
+        deletedMemberName: deletedName,
+      ));
+      // Keep list/dashboard widgets that key off ProfileLoaded in sync.
+      emit(ProfileLoaded(refreshed));
     } on ServerException catch (e) {
       emit(ProfileError(userFacingFamilyProfileError(e.message),
           profile: current));

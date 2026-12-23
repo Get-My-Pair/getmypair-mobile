@@ -39,6 +39,8 @@ class FamilyProfilePage extends StatefulWidget {
 }
 
 class _FamilyProfilePageState extends State<FamilyProfilePage> {
+  String? _pendingDeleteName;
+
   Future<void> _openAddRelationSheet() async {
     final relation = await showModalBottomSheet<String>(
       context: context,
@@ -118,6 +120,7 @@ class _FamilyProfilePageState extends State<FamilyProfilePage> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    setState(() => _pendingDeleteName = item.name);
     context.read<ProfileBloc>().add(
           FamilyMemberDeleteRequested(
             accessToken: widget.accessToken,
@@ -130,8 +133,19 @@ class _FamilyProfilePageState extends State<FamilyProfilePage> {
   Widget build(BuildContext context) {
     return BlocConsumer<ProfileBloc, ProfileState>(
       listener: (context, state) async {
+        if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+        if (state is ProfileFamilyMemberDeleted) {
+          final name = state.deletedMemberName;
+          _pendingDeleteName = null;
+          await showAppFeedbackAlert(
+            context,
+            message: '$name was removed from your family profiles.',
+            type: AppFeedbackType.success,
+          );
+          return;
+        }
         if (state is ProfileError) {
-          if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+          _pendingDeleteName = null;
           await showAppFeedbackAlert(
             context,
             message: userFacingFamilyProfileError(state.message),
@@ -142,17 +156,19 @@ class _FamilyProfilePageState extends State<FamilyProfilePage> {
       builder: (context, state) {
         final currentProfile = state is ProfileLoaded
             ? state.profile
-            : state is ProfileUpdating
+            : state is ProfileFamilyMemberDeleted
                 ? state.profile
-                : state is ProfileImageUploading
+                : state is ProfileUpdating
                     ? state.profile
-                    : state is AddressActionLoading
+                    : state is ProfileImageUploading
                         ? state.profile
-                        : state is ProfileSwitching
+                        : state is AddressActionLoading
                             ? state.profile
-                            : state is ProfileError && state.profile != null
-                                ? state.profile!
-                                : widget.profile;
+                            : state is ProfileSwitching
+                                ? state.profile
+                                : state is ProfileError && state.profile != null
+                                    ? state.profile!
+                                    : widget.profile;
         final profiles = switchableProfilesOf(currentProfile);
         final activeId = currentProfile.isSelfActive
             ? kSelfProfileId
@@ -289,7 +305,7 @@ class _FamilyProfilePageState extends State<FamilyProfilePage> {
                                             ? null
                                             : () =>
                                                 _switchTo(item.id, activeId),
-                                        onLongPress: item.isSelf || switching
+                                        onDelete: item.isSelf || switching
                                             ? null
                                             : () => _confirmDelete(item),
                                       );
@@ -422,81 +438,106 @@ class _ProfileSwitchRow extends StatelessWidget {
   final String subtitle;
   final String? imageUrl;
   final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
+  final VoidCallback? onDelete;
 
   const _ProfileSwitchRow({
     required this.title,
     required this.subtitle,
     required this.imageUrl,
     required this.onTap,
-    this.onLongPress,
+    this.onDelete,
   });
 
   @override
   Widget build(BuildContext context) {
     final hasImage = imageUrl != null && imageUrl!.isNotEmpty;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Container(
-          decoration: const BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: _kListDivider, width: 0.8),
-            ),
-          ),
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 26,
-                backgroundColor: Colors.white.withValues(alpha: 0.22),
-                backgroundImage: hasImage ? NetworkImage(imageUrl!) : null,
-                child: hasImage
-                    ? null
-                    : Text(
-                        title.isNotEmpty ? title[0].toUpperCase() : 'U',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: _kListDivider, width: 0.8),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 26,
+                        backgroundColor: Colors.white.withValues(alpha: 0.22),
+                        backgroundImage:
+                            hasImage ? NetworkImage(imageUrl!) : null,
+                        child: hasImage
+                            ? null
+                            : Text(
+                                title.isNotEmpty
+                                    ? title[0].toUpperCase()
+                                    : 'U',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: GoogleFonts.montserrat(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w500,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              subtitle,
+                              style: GoogleFonts.montserrat(
+                                fontSize: 13,
+                                fontStyle: FontStyle.italic,
+                                fontWeight: FontWeight.w400,
+                                color: _kSubtitle,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: GoogleFonts.montserrat(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      style: GoogleFonts.montserrat(
-                        fontSize: 13,
-                        fontStyle: FontStyle.italic,
-                        fontWeight: FontWeight.w400,
-                        color: _kSubtitle,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-              Icon(
+            ),
+          ),
+          if (onDelete != null)
+            IconButton(
+              tooltip: 'Delete profile',
+              onPressed: onDelete,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                Icons.delete_outline_rounded,
+                color: Colors.white.withValues(alpha: 0.85),
+                size: 24,
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Icon(
                 Icons.chevron_right_rounded,
                 color: Colors.white.withValues(alpha: 0.55),
                 size: 26,
               ),
-            ],
-          ),
-        ),
+            ),
+        ],
       ),
     );
   }

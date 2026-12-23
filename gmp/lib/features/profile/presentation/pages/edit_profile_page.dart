@@ -16,6 +16,8 @@ import '../../../../core/widgets/chevron_screen_back_button.dart';
 import '../../../../core/widgets/app_feedback_alert.dart';
 import '../../../../core/widgets/floating_gradient_bottom_nav.dart';
 import '../../../../injection_container.dart';
+import '../../../auth/presentation/bloc/auth_bloc.dart';
+import '../../../auth/presentation/bloc/auth_event.dart';
 import '../../domain/entities/user_profile.dart';
 import '../bloc/profile_bloc.dart';
 import '../bloc/profile_event.dart';
@@ -45,6 +47,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   late final TextEditingController _euroSizeController;
   late final TextEditingController _abnormalityController;
   bool _isPickingImage = false;
+  bool _pendingFamilyDelete = false;
 
   static String _prefsKey(String userId, String field) =>
       'profile_extra_${userId}_$field';
@@ -381,24 +384,148 @@ class _EditProfilePageState extends State<EditProfilePage> {
         );
   }
 
+  Future<void> _confirmDeleteAccount() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF0B3A4A),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Delete Account',
+          style: GoogleFonts.boldonse(color: Colors.white, fontSize: 18),
+        ),
+        content: Text(
+          'This permanently deletes your GetMyPair account, family profiles, '
+          'and related data. This cannot be undone.',
+          style: GoogleFonts.montserrat(
+            color: Colors.white70,
+            fontSize: 15,
+            height: 1.35,
+          ),
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              'Cancel',
+              style: GoogleFonts.montserrat(color: Colors.white70),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: Text(
+              'Delete',
+              style: GoogleFonts.montserrat(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    context.read<AuthBloc>().add(const AuthDeleteAccount());
+  }
+
+  Future<void> _confirmDeleteFamilyProfile(UserProfile profile) async {
+    final member = profile.activeFamilyMember;
+    if (member == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF0B3A4A),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Delete profile',
+          style: GoogleFonts.boldonse(color: Colors.white, fontSize: 18),
+        ),
+        content: Text(
+          'Remove ${member.name} from your family profiles? This cannot be undone.',
+          style: GoogleFonts.montserrat(
+            color: Colors.white70,
+            fontSize: 15,
+            height: 1.35,
+          ),
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              'Cancel',
+              style: GoogleFonts.montserrat(color: Colors.white70),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: Text(
+              'Delete',
+              style: GoogleFonts.montserrat(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _pendingFamilyDelete = true);
+    context.read<ProfileBloc>().add(
+          FamilyMemberDeleteRequested(
+            accessToken: widget.accessToken,
+            memberId: member.id,
+          ),
+        );
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<ProfileBloc, ProfileState>(
       listenWhen: (previous, current) {
         if (current is ProfileError) return true;
-        if (previous is ProfileUpdating && current is ProfileLoaded) return true;
+        if (current is ProfileFamilyMemberDeleted) return true;
+        if (previous is ProfileUpdating && current is ProfileLoaded) {
+          return !_pendingFamilyDelete;
+        }
         if (previous is ProfileImageUploading && current is ProfileLoaded) {
-          return true;
+          return !_pendingFamilyDelete;
         }
         return false;
       },
       listener: (context, state) async {
         if (state is ProfileError) {
+          _pendingFamilyDelete = false;
           await showAppFeedbackAlert(
             context,
             message: state.message,
             type: AppFeedbackType.failure,
           );
+          return;
+        }
+        if (state is ProfileFamilyMemberDeleted) {
+          _pendingFamilyDelete = false;
+          await showAppFeedbackAlert(
+            context,
+            message:
+                '${state.deletedMemberName} was removed from your family profiles.',
+            type: AppFeedbackType.success,
+          );
+          if (!mounted) return;
+          Navigator.of(context).pop();
           return;
         }
         if (state is ProfileLoaded) {
@@ -411,13 +538,18 @@ class _EditProfilePageState extends State<EditProfilePage> {
         }
       },
       builder: (context, state) {
-        final isLoading =
-            state is ProfileUpdating || state is ProfileImageUploading;
+        final isLoading = state is ProfileUpdating ||
+            state is ProfileImageUploading ||
+            state is AddressActionLoading;
         final profile = (state is ProfileLoaded)
+            ? state.profile
+            : (state is ProfileFamilyMemberDeleted)
             ? state.profile
             : (state is ProfileUpdating)
             ? state.profile
             : (state is ProfileImageUploading)
+            ? state.profile
+            : (state is AddressActionLoading)
             ? state.profile
             : widget.profile;
 
@@ -643,6 +775,45 @@ class _EditProfilePageState extends State<EditProfilePage> {
                                   child: _buildSaveChangesButton(
                                     scale: contentScale,
                                     isBusy: isLoading,
+                                  ),
+                                ),
+                                SizedBox(
+                                  height: (18 * contentScale).clamp(12.0, 22.0),
+                                ),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton(
+                                    onPressed: isLoading
+                                        ? null
+                                        : editingFamily
+                                            ? () => _confirmDeleteFamilyProfile(
+                                                  profile,
+                                                )
+                                            : _confirmDeleteAccount,
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFFFF6B6B),
+                                      side: const BorderSide(
+                                        color: Color(0xFFFF6B6B),
+                                        width: 1.2,
+                                      ),
+                                      padding: EdgeInsets.symmetric(
+                                        vertical: (14 * contentScale)
+                                            .clamp(12.0, 16.0),
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(100),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      editingFamily
+                                          ? 'Delete profile'
+                                          : 'Delete account',
+                                      style: GoogleFonts.montserrat(
+                                        fontSize: (15 * contentScale)
+                                            .clamp(13.0, 15.0),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],

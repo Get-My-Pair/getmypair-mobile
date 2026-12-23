@@ -1,0 +1,14 @@
+What's new in 3.0.14
+
+- Fixed camera footwear upload: "Could not verify this photo right now" after a successful capture
+- If live scan already recognised your shoe, the photo is kept without a second check that was failing
+- More reliable ML retries after the camera stream stops
+- Gallery uploads are no longer blocked when the checker is temporarily unavailable
+
+---
+Paste into Play Console > Production > Create release > Release notes
+(Keep under 500 characters; English en-IN / en-US)
+
+Short paste (under 500 chars):
+
+Fixed camera footwear upload so a clear shoe capture is no longer blocked by "Could not verify this photo." Live scan recognition is trusted, and temporary checker issues no longer reject good photos.

@@ -10,6 +10,7 @@ import 'features/auth/domain/usecases/complete_profile.dart';
 import 'features/auth/domain/usecases/get_current_user.dart';
 import 'features/auth/domain/usecases/get_valid_access_token.dart';
 import 'features/auth/domain/usecases/login_with_email.dart';
+import 'features/auth/domain/usecases/delete_account.dart';
 import 'features/auth/domain/usecases/logout.dart';
 import 'features/auth/domain/usecases/send_otp.dart';
 import 'features/auth/domain/usecases/verify_otp.dart';
@@ -113,6 +114,9 @@ Future<void> init() async {
   if (!sl.isRegistered<Logout>()) {
     sl.registerLazySingleton(() => Logout(sl()));
   }
+  if (!sl.isRegistered<DeleteAccount>()) {
+    sl.registerLazySingleton(() => DeleteAccount(sl()));
+  }
   if (!sl.isRegistered<CheckAuthStatus>()) {
     sl.registerLazySingleton(() => CheckAuthStatus(sl()));
   }
@@ -134,6 +138,7 @@ Future<void> init() async {
         completeProfile: sl(),
         getCurrentUser: sl(),
         logout: sl(),
+        deleteAccount: sl(),
         checkAuthStatus: sl(),
         clearSessionLocally: sl(),
       ),
