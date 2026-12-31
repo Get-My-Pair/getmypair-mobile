@@ -201,13 +201,20 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthDeleteAccount event,
     Emitter<AuthState> emit,
   ) async {
+    final previous = state;
     emit(const AuthLoading());
 
     final result = await deleteAccount();
-    result.fold(
-      (failure) => emit(AuthError(_mapFailureToMessage(failure))),
-      (_) => emit(const AuthUnauthenticated()),
-    );
+    if (result.isLeft()) {
+      final failure = result.fold((l) => l, (_) => null)!;
+      emit(AuthError(_mapFailureToMessage(failure)));
+      // Keep the signed-in session so Profile can show the error and retry.
+      if (previous is AuthAuthenticated) {
+        emit(previous);
+      }
+      return;
+    }
+    emit(const AuthUnauthenticated());
   }
 
   Future<void> _onSessionExpired(
