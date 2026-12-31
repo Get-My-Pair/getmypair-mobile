@@ -1,0 +1,14 @@
+What's new in 3.0.15
+
+- Delete account: if deletion cannot finish, the app now shows an error so you can retry
+- iPhone camera capture now uses the system permission prompt
+- Gallery uploads on iPhone are no longer blocked by a photo-library check
+- Stability improvements
+
+---
+Paste into Play Console > Production > Create release > Release notes
+(Keep under 500 characters; English en-IN / en-US)
+
+Short paste (under 500 chars):
+
+Delete account now shows an error if it cannot finish, so you can retry. iPhone camera and gallery uploads are more reliable, with the system permission prompt and no false photo-library block.
