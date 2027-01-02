@@ -18,6 +18,8 @@ import '../../../../core/widgets/floating_gradient_bottom_nav.dart';
 import '../../../../injection_container.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_event.dart';
+import '../../../auth/presentation/bloc/auth_state.dart';
+import '../../../auth/presentation/pages/mobile_otp_page.dart';
 import '../../domain/entities/user_profile.dart';
 import '../bloc/profile_bloc.dart';
 import '../bloc/profile_event.dart';
@@ -494,7 +496,23 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<ProfileBloc, ProfileState>(
+    return BlocListener<AuthBloc, AuthState>(
+      listener: (context, state) {
+        if (state is AuthUnauthenticated) {
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const MobileOTPPage()),
+            (route) => false,
+          );
+        } else if (state is AuthError &&
+            (ModalRoute.of(context)?.isCurrent ?? false)) {
+          showAppFeedbackAlert(
+            context,
+            message: state.message,
+            type: AppFeedbackType.failure,
+          );
+        }
+      },
+      child: BlocConsumer<ProfileBloc, ProfileState>(
       listenWhen: (previous, current) {
         if (current is ProfileError) return true;
         if (current is ProfileFamilyMemberDeleted) return true;
@@ -830,6 +848,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
           ),
         );
       },
+    ),
     );
   }
 

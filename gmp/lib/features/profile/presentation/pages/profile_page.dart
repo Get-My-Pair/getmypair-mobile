@@ -168,6 +168,13 @@ class _ProfilePageState extends State<ProfilePage> {
             MaterialPageRoute(builder: (_) => const MobileOTPPage()),
             (route) => false,
           );
+        } else if (state is AuthError &&
+            (ModalRoute.of(context)?.isCurrent ?? false)) {
+          showAppFeedbackAlert(
+            context,
+            message: state.message,
+            type: AppFeedbackType.failure,
+          );
         }
       },
       child: BlocConsumer<ProfileBloc, ProfileState>(
